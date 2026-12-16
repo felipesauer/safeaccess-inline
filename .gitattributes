@@ -51,6 +51,7 @@
 /.husky/ export-ignore
 /.nvmrc export-ignore
 /docs/ export-ignore
+/site/ export-ignore
 /commitlint.config.js export-ignore
 /.lintstagedrc.json export-ignore
 /package.json export-ignore
@@ -78,3 +79,4 @@
 # GitHub Linguist overrides
 packages/php/vendor/ linguist-vendored
 docs/ linguist-documentation
+site/ linguist-documentation
