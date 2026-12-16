@@ -175,6 +175,11 @@ describe(AbstractAccessor.name, () => {
         expect(merged.get('c')).toBe(3);
     });
 
+    it('merge() throws ReadonlyViolationException when readonly', () => {
+        const a = new JsonAccessor(makeParser()).from('{"a":{"x":1}}').readonly(true);
+        expect(() => a.merge('a', { y: 2 })).toThrow(ReadonlyViolationException);
+    });
+
     it('mergeAll() throws ReadonlyViolationException when readonly', () => {
         const a = new JsonAccessor(makeParser()).from('{"a":1}').readonly(true);
         expect(() => a.mergeAll({ b: 2 })).toThrow(ReadonlyViolationException);

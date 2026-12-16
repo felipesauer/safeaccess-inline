@@ -434,3 +434,13 @@ describe(`${Inline.name} > PathQuery > combined queries (parity)`, () => {
         expect(accessor.get('level1.level2.level3.value')).toBe('deep');
     });
 });
+
+describe(`${Inline.name} > toJson (parity)`, () => {
+    it('serializes the same data to the same text', () => {
+        const accessor = Inline.fromJson('{"name":"Zoë","path":"a/b","tags":["x"],"n":1.5}');
+        expect(accessor.toJson()).toBe('{"name":"Zoë","path":"a/b","tags":["x"],"n":1.5}');
+        expect(accessor.toJson(true)).toBe(
+            '{\n    "name": "Zoë",\n    "path": "a/b",\n    "tags": [\n        "x"\n    ],\n    "n": 1.5\n}',
+        );
+    });
+});

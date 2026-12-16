@@ -549,6 +549,7 @@ const accessor = Inline.withParserIntegration(csvIntegration).fromAny(csvString)
 | `hasAt(segments)`           | `boolean`                               |
 | `getMany(paths)`            | `Record<string, unknown>`               |
 | `all()`                     | `Record<string, unknown>`               |
+| `toJson(pretty?)`           | `string`                                |
 | `count(path?)`              | `number`                                |
 | `keys(path?)`               | `string[]`                              |
 | `getRaw()`                  | `unknown`                               |
