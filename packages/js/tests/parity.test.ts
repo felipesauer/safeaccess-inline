@@ -336,6 +336,25 @@ describe(`${Inline.name} > PathQuery > multi-key and multi-index (parity)`, () =
     });
 });
 
+describe(`${Inline.name} > XML entities, CDATA and attributes (parity)`, () => {
+    it('reads entities, CDATA and attributes the same way', () => {
+        const accessor = Inline.fromXml(
+            '<config id="7"><name>a &amp; b</name><code><![CDATA[<b>hi</b>]]></code>' +
+                '<db driver="pg"><host>localhost</host></db><flag enabled="true"/>' +
+                '<tag>x</tag><tag>y</tag></config>',
+        );
+        expect(accessor.all()).toEqual({
+            '@attributes': { id: '7' },
+            name: 'a & b',
+            code: '<b>hi</b>',
+            db: { '@attributes': { driver: 'pg' }, host: 'localhost' },
+            flag: { '@attributes': { enabled: 'true' } },
+            tag: ['x', 'y'],
+        });
+        expect(accessor.get('db.@attributes.driver')).toBe('pg');
+    });
+});
+
 describe(`${Inline.name} > PathQuery > slice (parity)`, () => {
     it('slices an array [1:3]', () => {
         const accessor = Inline.fromArray({ items: [10, 20, 30, 40, 50] });
@@ -435,21 +454,58 @@ describe(`${Inline.name} > PathQuery > combined queries (parity)`, () => {
     });
 });
 
-describe(`${Inline.name} > XML entities, CDATA and attributes (parity)`, () => {
-    it('reads entities, CDATA and attributes the same way', () => {
-        const accessor = Inline.fromXml(
-            '<config id="7"><name>a &amp; b</name><code><![CDATA[<b>hi</b>]]></code>' +
-                '<db driver="pg"><host>localhost</host></db><flag enabled="true"/>' +
-                '<tag>x</tag><tag>y</tag></config>',
+describe(`${Inline.name} > writes on lists (parity)`, () => {
+    const json = (accessor: { all(): unknown }): string => JSON.stringify(accessor.all());
+
+    it('replaces an existing index and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').set('l.1', 9))).toBe('{"l":[1,9,3]}');
+    });
+
+    it('appends at the next index and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.2', 3))).toBe('{"l":[1,2,3]}');
+    });
+
+    it('turns the list into keyed data when the index leaves a gap', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.5', 3))).toBe(
+            '{"l":{"0":1,"1":2,"5":3}}',
         );
-        expect(accessor.all()).toEqual({
-            '@attributes': { id: '7' },
-            name: 'a & b',
-            code: '<b>hi</b>',
-            db: { '@attributes': { driver: 'pg' }, host: 'localhost' },
-            flag: { '@attributes': { enabled: 'true' } },
-            tag: ['x', 'y'],
-        });
-        expect(accessor.get('db.@attributes.driver')).toBe('pg');
+    });
+
+    it('turns the list into keyed data when a named key is set', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.x', 3))).toBe(
+            '{"l":{"0":1,"1":2,"x":3}}',
+        );
+    });
+
+    it('sets a field inside a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1},{"a":2}]}').set('l.0.a', 9))).toBe(
+            '{"l":[{"a":9},{"a":2}]}',
+        );
+    });
+
+    it('keeps the list when the last index is removed', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').remove('l.2'))).toBe('{"l":[1,2]}');
+    });
+
+    it('turns the list into keyed data when an inner index is removed', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').remove('l.0'))).toBe('{"l":{"1":2,"2":3}}');
+    });
+
+    it('removes a field inside a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1,"b":2}]}').remove('l.0.a'))).toBe(
+            '{"l":[{"b":2}]}',
+        );
+    });
+
+    it('merges into a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1},{"a":2}]}').merge('l.0', { b: 2 }))).toBe(
+            '{"l":[{"a":1,"b":2},{"a":2}]}',
+        );
+    });
+
+    it('does not expose list properties as keys', () => {
+        const accessor = Inline.fromJson('{"l":[1,2]}');
+        expect(accessor.get('l.length')).toBeNull();
+        expect(accessor.has('l.length')).toBe(false);
     });
 });
