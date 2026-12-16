@@ -179,7 +179,7 @@ describe(`${XmlParser.name} > mutation killing - open prefix nesting delimiter m
     it('does not increment nestDepth for self-closing tag with attributes', () => {
         const result = makeParser().parse('<root><a><a id="1"/>rest</a></root>');
         const a = result['a'] as Record<string, unknown>;
-        expect(a['a']).toBe('');
+        expect(a['a']).toEqual({ '@attributes': { id: '1' } });
     });
 });
 
@@ -191,7 +191,7 @@ describe(`${XmlParser.name} > mutation killing - self-closing child trimEnd`, ()
 
     it('trimStart would fail for self-closing with leading space before /', () => {
         const result = makeParser().parse('<root><tag attr="v"  /></root>');
-        expect(result['tag']).toBe('');
+        expect(result['tag']).toEqual({ '@attributes': { attr: 'v' } });
     });
 });
 
@@ -397,8 +397,8 @@ describe(`${XmlParser.name} > mutation killing - self-closing root edge cases`, 
     });
 
     it('root self-closing with attributes', () => {
-        // Self-closing produces empty object even with attributes (manual parser)
-        expect(makeParser().parse('<root attr="v"/>')).toEqual({});
+        // Self-closing root keeps its attributes, as PHP's SimpleXML does
+        expect(makeParser().parse('<root attr="v"/>')).toEqual({ '@attributes': { attr: 'v' } });
     });
 
     it('root self-closing with space before slash', () => {

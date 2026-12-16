@@ -58,7 +58,7 @@ describe(`${XmlParser.name} > browser DOMParser path`, () => {
         const root = makeElement('root', [makeElement('name', [makeTextNode('Alice')])]);
         stubDomParser(root);
         expect(makeParser().parse('<root><name>Alice</name></root>')).toEqual({
-            name: { '#text': 'Alice' },
+            name: 'Alice',
         });
     });
 
@@ -111,11 +111,80 @@ describe(`${XmlParser.name} > browser DOMParser path`, () => {
         expect(makeParser().parse('<root/>')).toEqual({});
     });
 
-    it('maps element attributes with @ prefix', () => {
+    it('maps element attributes under @attributes, as PHP does', () => {
         const root = makeElement('root', [], [{ name: 'id', value: '42' }]);
         stubDomParser(root);
         const result = makeParser().parse('<root id="42"/>');
-        expect(result['@id']).toBe('42');
+        expect(result['@attributes']).toEqual({ id: '42' });
+    });
+
+    it('leaves out namespace declarations and prefixed attributes', () => {
+        const root = makeElement(
+            'root',
+            [],
+            [
+                { name: 'xmlns', value: 'urn:a' },
+                { name: 'xmlns:x', value: 'urn:b' },
+                { name: 'x:b', value: '2' },
+                { name: 'a', value: '1' },
+            ],
+        );
+        stubDomParser(root);
+        expect(makeParser().parse('<root/>')).toEqual({ '@attributes': { a: '1' } });
+    });
+
+    it('leaves out @attributes when every attribute is a namespace one', () => {
+        const root = makeElement('root', [], [{ name: 'xmlns', value: 'urn:a' }]);
+        stubDomParser(root);
+        expect(makeParser().parse('<root/>')).toEqual({});
+    });
+
+    it('joins text and CDATA nodes of a child element', () => {
+        const cdata: FakeNode = { nodeType: 4, textContent: '<b> & ' };
+        const root = makeElement('root', [
+            makeElement('a', [makeTextNode('x '), cdata, makeTextNode('y')]),
+        ]);
+        stubDomParser(root);
+        expect(makeParser().parse('<root/>')).toEqual({ a: 'x <b> & y' });
+    });
+
+    it('gives a child with attributes and no text an @attributes record', () => {
+        const root = makeElement('root', [makeElement('a', [], [{ name: 'k', value: 'v' }])]);
+        stubDomParser(root);
+        expect(makeParser().parse('<root/>')).toEqual({ a: { '@attributes': { k: 'v' } } });
+    });
+
+    it('gives a child with attributes and text its text, as PHP does', () => {
+        const root = makeElement('root', [
+            makeElement('a', [makeTextNode('t')], [{ name: 'k', value: 'v' }]),
+        ]);
+        stubDomParser(root);
+        expect(makeParser().parse('<root/>')).toEqual({ a: 't' });
+    });
+
+    it('gives a child with attributes and children both', () => {
+        const root = makeElement('root', [
+            makeElement('a', [makeElement('b', [makeTextNode('1')])], [{ name: 'k', value: 'v' }]),
+        ]);
+        stubDomParser(root);
+        expect(makeParser().parse('<root/>')).toEqual({
+            a: { '@attributes': { k: 'v' }, b: '1' },
+        });
+    });
+
+    it('gives an empty child an empty string', () => {
+        const root = makeElement('root', [makeElement('a')]);
+        stubDomParser(root);
+        expect(makeParser().parse('<root/>')).toEqual({ a: '' });
+    });
+
+    it('ignores text between child elements', () => {
+        const root = makeElement('root', [
+            makeTextNode('mixed'),
+            makeElement('a', [makeTextNode('1')]),
+        ]);
+        stubDomParser(root);
+        expect(makeParser().parse('<root/>')).toEqual({ a: '1' });
     });
 
     it('ignores undefined attribute slots', () => {
@@ -127,7 +196,7 @@ describe(`${XmlParser.name} > browser DOMParser path`, () => {
             childNodes: { length: 0 },
         };
         stubDomParser(root);
-        expect(makeParser().parse('<root a="1"/>')).toEqual({ '@a': '1' });
+        expect(makeParser().parse('<root a="1"/>')).toEqual({ '@attributes': { a: '1' } });
     });
 
     it('captures non-empty text nodes as #text', () => {
@@ -171,7 +240,7 @@ describe(`${XmlParser.name} > browser DOMParser path`, () => {
         ]);
         stubDomParser(root);
         const result = makeParser().parse('<root><item>a</item><item>b</item></root>');
-        expect(result['item']).toEqual([{ '#text': 'a' }, { '#text': 'b' }]);
+        expect(result['item']).toEqual(['a', 'b']);
     });
 
     it('pushes into existing array when third duplicate appears', () => {
@@ -224,7 +293,7 @@ describe(`${XmlParser.name} > browser DOMParser path`, () => {
         const root = makeElement('root', [unknownNode, makeElement('name', [makeTextNode('Bob')])]);
         stubDomParser(root);
         const result = makeParser().parse('<root/>');
-        expect(result['name']).toEqual({ '#text': 'Bob' });
+        expect(result['name']).toBe('Bob');
     });
 });
 
@@ -281,7 +350,7 @@ describe(`${XmlParser.name} > linear scanner - self-closing detection`, () => {
 
     it('treats <tag attr="v" /> as self-closing (attribute + space + /)', () => {
         const result = makeParser().parse('<root><flag enabled="true" /></root>');
-        expect(result['flag']).toBe('');
+        expect(result['flag']).toEqual({ '@attributes': { enabled: 'true' } });
     });
 
     it('treats <tag / > (space after slash before >) as self-closing', () => {

@@ -77,12 +77,13 @@ describe(XmlParser.name, () => {
 
     it('parses root element with attributes', () => {
         expect(makeParser().parse('<root id="1"><key>value</key></root>')).toEqual({
+            '@attributes': { id: '1' },
             key: 'value',
         });
     });
 
     it('parses self-closing root element with attributes', () => {
-        expect(makeParser().parse('<root id="1"/>')).toEqual({});
+        expect(makeParser().parse('<root id="1"/>')).toEqual({ '@attributes': { id: '1' } });
     });
 
     it('parses self-closing root with space before closing >', () => {
@@ -263,7 +264,7 @@ describe(`${XmlParser.name} > manual parser edge cases`, () => {
 
     it('parses self-closing child element with attributes', () => {
         const result = makeParser().parse('<root><flag enabled="true"/><name>Alice</name></root>');
-        expect(result['flag']).toBe('');
+        expect(result['flag']).toEqual({ '@attributes': { enabled: 'true' } });
         expect(result['name']).toBe('Alice');
     });
 

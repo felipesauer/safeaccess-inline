@@ -434,3 +434,22 @@ describe(`${Inline.name} > PathQuery > combined queries (parity)`, () => {
         expect(accessor.get('level1.level2.level3.value')).toBe('deep');
     });
 });
+
+describe(`${Inline.name} > XML entities, CDATA and attributes (parity)`, () => {
+    it('reads entities, CDATA and attributes the same way', () => {
+        const accessor = Inline.fromXml(
+            '<config id="7"><name>a &amp; b</name><code><![CDATA[<b>hi</b>]]></code>' +
+                '<db driver="pg"><host>localhost</host></db><flag enabled="true"/>' +
+                '<tag>x</tag><tag>y</tag></config>',
+        );
+        expect(accessor.all()).toEqual({
+            '@attributes': { id: '7' },
+            name: 'a & b',
+            code: '<b>hi</b>',
+            db: { '@attributes': { driver: 'pg' }, host: 'localhost' },
+            flag: { '@attributes': { enabled: 'true' } },
+            tag: ['x', 'y'],
+        });
+        expect(accessor.get('db.@attributes.driver')).toBe('pg');
+    });
+});
