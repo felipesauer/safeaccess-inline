@@ -17,10 +17,14 @@ PHP library for safe nested data access with security validation on by default â
 
 ---
 
-## What's new in 0.2.0
+## What's new in 0.3.0
 
-- **New formats:** TOML (`fromToml`) and CSV/TSV (`fromCsv`, `fromTsv`).
-- **Optional schema validation:** `validate()` / `assert()` with type rules, constraints (`min`, `max`, `enum`, `pattern`, `email`, `url`, `uuid`), per-item `each:(...)`, and `*` wildcard paths.
+- **Filter precedence:** `&&` binds tighter than `||`, parentheses group conditions and `!` negates one. A malformed filter throws `InvalidFormatException`.
+- **`toJson()`:** writes any accessor as JSON, compact or indented, with the same text in PHP and TypeScript.
+- **dotenv fix:** `export` lines and inline comments are read correctly.
+- **Docs site:** a guide, API reference and playground at https://felipesauer.github.io/safeaccess-inline/.
+
+See the [changelog](https://github.com/felipesauer/safeaccess-inline/blob/main/packages/php/CHANGELOG.md) for the full list.
 
 ## The problem
 
