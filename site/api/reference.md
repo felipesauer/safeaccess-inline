@@ -51,6 +51,7 @@ Each returns a configured `Inline` instance with the same factories.
 | `count(path?)`              | the number of keys at the path, or at the root       |
 | `keys(path?)`               | the keys at the path, or at the root                 |
 | `getRaw()`                  | the original input                                   |
+| `toJson(pretty?)`           | the data as a JSON string, indented when `pretty`    |
 
 ### Writing
 

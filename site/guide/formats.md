@@ -119,13 +119,25 @@ Inline.fromXml('<r><i>1</i><i>2</i></r>').get('i'); // ['1', '2']
 
 :::
 
-::: info Attributes
-PHP returns element attributes under an `@attributes` key. The TypeScript package does not return attributes in the same shape yet, so read attributes from PHP or from element text when you need both runtimes to agree.
+Entities such as `&amp;` and `&#169;` are decoded, and CDATA sections come back as plain text. Attributes sit under an `@attributes` key, the same in both runtimes:
+
+::: code-group
+
+```php [PHP]
+Inline::fromXml('<r><item id="1"/><item id="2"/></r>')->get('item.0.@attributes.id'); // '1'
+```
+
+```ts [TypeScript]
+Inline.fromXml('<r><item id="1"/><item id="2"/></r>').get('item.0.@attributes.id'); // '1'
+```
+
 :::
+
+When an element has both text and attributes, only the text is kept.
 
 ## INI
 
-Sections become nested keys. Keys outside any section stay at the root. Numeric and boolean values are converted.
+Sections become nested keys. Keys outside any section stay at the root. Numeric and boolean values are converted. Lines starting with `;` or `#` are comments, and so is anything after ` ;` on a value line. Repeating `key[]=` builds a list.
 
 ::: code-group
 
@@ -133,30 +145,34 @@ Sections become nested keys. Keys outside any section stay at the root. Numeric 
 $accessor = Inline::fromIni("debug=true\n[database]\nhost=localhost\nport=5432");
 $accessor->get('database.port'); // 5432
 $accessor->get('debug');         // true
+
+Inline::fromIni("[app]\nhosts[]=a\nhosts[]=b")->get('app.hosts'); // ['a', 'b']
 ```
 
 ```ts [TypeScript]
 const accessor = Inline.fromIni('debug=true\n[database]\nhost=localhost\nport=5432');
 accessor.get('database.port'); // 5432
 accessor.get('debug'); // true
+
+Inline.fromIni('[app]\nhosts[]=a\nhosts[]=b').get('app.hosts'); // ['a', 'b']
 ```
 
 :::
 
 ## ENV (dotenv)
 
-One `KEY=value` per line. Lines starting with `#` are comments, and surrounding quotes are removed. Every value is a string, because dotenv has no types.
+One `KEY=value` per line. Lines starting with `#` are comments, and so is anything after ` #` in a value that has no quotes. An `export ` prefix is ignored, and surrounding quotes are removed. Every value is a string, because dotenv has no types.
 
 ::: code-group
 
 ```php [PHP]
-$accessor = Inline::fromEnv("APP_NAME=\"My App\"\nAPP_DEBUG=true");
+$accessor = Inline::fromEnv("export APP_NAME=\"My App\"\nAPP_DEBUG=true # local only");
 $accessor->get('APP_NAME');  // 'My App'
 $accessor->get('APP_DEBUG'); // 'true'
 ```
 
 ```ts [TypeScript]
-const accessor = Inline.fromEnv('APP_NAME="My App"\nAPP_DEBUG=true');
+const accessor = Inline.fromEnv('export APP_NAME="My App"\nAPP_DEBUG=true # local only');
 accessor.get('APP_NAME'); // 'My App'
 accessor.get('APP_DEBUG'); // 'true'
 ```

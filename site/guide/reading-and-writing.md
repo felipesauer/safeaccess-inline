@@ -23,6 +23,8 @@ $accessor->count('a');                   // 2, keys under 'a'
 $accessor->keys('a');                    // ['b', 'c']
 $accessor->getMany(['a.b' => null, 'a.x' => 'fallback']); // ['a.b' => 1, 'a.x' => 'fallback']
 $accessor->getRaw();                     // the original JSON string
+$accessor->toJson();                     // '{"a":{"b":1,"c":2}}'
+$accessor->toJson(true);                 // the same, indented with 4 spaces
 ```
 
 ```ts [TypeScript]
@@ -38,11 +40,15 @@ accessor.count('a'); // 2, keys under 'a'
 accessor.keys('a'); // ['b', 'c']
 accessor.getMany({ 'a.b': null, 'a.x': 'fallback' }); // { 'a.b': 1, 'a.x': 'fallback' }
 accessor.getRaw(); // the original JSON string
+accessor.toJson(); // '{"a":{"b":1,"c":2}}'
+accessor.toJson(true); // the same, indented with 4 spaces
 ```
 
 :::
 
 `getMany()` takes a map of path to default value and returns a map of path to result.
+
+`toJson()` writes the data as JSON whatever format it was loaded from, so a YAML or XML accessor can be sent as JSON. Both runtimes give the same text: slashes and non-ASCII characters are written as they are, and empty data gives `{}`. In PHP it throws a `JsonException` when the data holds a value JSON can't represent.
 
 ## Writing
 

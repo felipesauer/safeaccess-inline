@@ -78,12 +78,28 @@ Strings can use single or double quotes.
 | Kind       | Operators                        |
 | ---------- | -------------------------------- |
 | Comparison | `==`, `!=`, `>`, `<`, `>=`, `<=` |
-| Logical    | `&&`, `\|\|`                     |
+| Logical    | `&&`, `\|\|`, `!`, `( )`         |
 | Arithmetic | `+`, `-`, `*`, `/`               |
 
-::: warning Mixing `&&` and `||`
-The conditions in one filter are combined from left to right, without operator precedence or parentheses. Keep each filter to one kind of logical operator, or chain filters, until precedence support lands.
+`&&` binds tighter than `||`, so `a || b && c` reads as `a || (b && c)`. Use parentheses to group conditions another way, and `!` to negate one:
+
+::: code-group
+
+```php [PHP]
+$data->get('[?name=="Bob" || role=="admin" && age>26].name');           // ['Bob', 'Carol']
+$data->get('[?(role=="admin" || age<18) && !name=="Carol"].name');      // ['Alice', 'Bob']
+$data->get('[?@.age > 20].name');                                       // ['Alice', 'Carol']
+```
+
+```ts [TypeScript]
+data.get('[?name=="Bob" || role=="admin" && age>26].name'); // ['Bob', 'Carol']
+data.get('[?(role=="admin" || age<18) && !name=="Carol"].name'); // ['Alice', 'Bob']
+data.get('[?@.age > 20].name'); // ['Alice', 'Carol']
+```
+
 :::
+
+A field can be written as `age` or `@.age`. A filter that can't be parsed, such as `[?foo bar > 1]`, throws an `InvalidFormatException`.
 
 ### Functions
 
