@@ -2,6 +2,13 @@
 
 All notable changes to the `@safeaccess/inline` JavaScript/TypeScript package are documented in this file.
 
+## [0.3.1](https://github.com/felipesauer/safeaccess-inline/compare/js-v0.3.0...js-v0.3.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **js:** keep lists as lists when merging into them or replacing an INI key[n] item ([#171](https://github.com/felipesauer/safeaccess-inline/issues/171)) ([7e26fb0](https://github.com/felipesauer/safeaccess-inline/commit/7e26fb0b875322a7948047ca4e0e0cb7f963440b))
+
 ## [0.3.0](https://github.com/felipesauer/safeaccess-inline/compare/js-v0.2.2...js-v0.3.0) (2026-12-16)
 
 
