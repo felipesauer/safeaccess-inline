@@ -56,6 +56,29 @@ describe(`${Inline.name} > fromObject (static)`, () => {
     });
 });
 
+describe(`${Inline.name} > ENV values (parity)`, () => {
+    it('reads export lines, inline comments and quoted hashes the same way', () => {
+        const accessor = Inline.fromEnv(
+            [
+                'export API_URL=https://example.test',
+                'PORT=8080 # web port',
+                'COLOR=#fff',
+                'TAG=a#b',
+                'MSG="a # b" # note',
+                'BROKEN="abc',
+            ].join('\n'),
+        );
+        expect(accessor.all()).toEqual({
+            API_URL: 'https://example.test',
+            PORT: '8080',
+            COLOR: '#fff',
+            TAG: 'a#b',
+            MSG: 'a # b',
+            BROKEN: '"abc',
+        });
+    });
+});
+
 describe(`${Inline.name} > make (parity)`, () => {
     it('creates IniAccessor by constructor', () => {
         const accessor = Inline.make(IniAccessor, '[section]\nkey=value');

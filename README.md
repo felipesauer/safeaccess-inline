@@ -443,6 +443,8 @@ const accessor = Inline.fromEnv('APP_NAME=MyApp\nAPP_DEBUG=true\nDB_HOST=localho
 accessor.get('DB_HOST'); // 'localhost'
 ```
 
+A leading `export` is dropped from the key. Quoted values end at their closing quote, so `MSG="a # b" # note` gives `a # b`. In an unquoted value, a `#` that follows whitespace starts a comment, so `PORT=8080 # web` gives `8080`, while `COLOR=#fff` and `TAG=a#b` keep their `#`.
+
 </details>
 
 <details>
