@@ -273,6 +273,36 @@ abstract class AbstractAccessor implements AccessorsInterface
         return $this->data;
     }
 
+    /**
+     * Serialize the current data as JSON.
+     *
+     * The output matches JS `toJson()`: slashes and non-ASCII characters are
+     * written as they are, and `$pretty` indents with four spaces. Empty data
+     * gives `{}`.
+     *
+     * @param bool $pretty Indent the output for reading.
+     *
+     * @return string JSON text.
+     *
+     * @throws \JsonException When the data holds a value JSON cannot represent.
+     *
+     * @example
+     * Inline::fromYaml('name: Alice')->toJson(); // '{"name":"Alice"}'
+     */
+    public function toJson(bool $pretty = false): string
+    {
+        if ($this->data === []) {
+            return '{}';
+        }
+
+        $flags = JSON_THROW_ON_ERROR
+            | JSON_UNESCAPED_SLASHES
+            | JSON_UNESCAPED_UNICODE
+            | JSON_UNESCAPED_LINE_TERMINATORS;
+
+        return json_encode($this->data, $pretty ? $flags | JSON_PRETTY_PRINT : $flags);
+    }
+
     /** {@inheritDoc} */
     public function merge(string $path, array $value): static
     {

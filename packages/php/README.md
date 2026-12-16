@@ -559,6 +559,7 @@ $accessor = Inline::withParserIntegration(new CsvIntegration())->fromAny($csvStr
 | `hasAt($segments)`            | `bool`                                  |
 | `getMany($paths)`             | `array<string, mixed>`                  |
 | `all()`                       | `array<string, mixed>`                  |
+| `toJson($pretty?)`            | `string`                                |
 | `count($path?)`               | `int`                                   |
 | `keys($path?)`                | `list<string>`                          |
 | `getRaw()`                    | `mixed`                                 |

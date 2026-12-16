@@ -55,6 +55,16 @@ describe(Inline::class . ' > fromAny (parity)', function (): void {
     });
 });
 
+describe(Inline::class . ' > toJson (parity)', function (): void {
+    it('serializes the same data to the same text', function (): void {
+        $accessor = Inline::fromJson('{"name":"Zoë","path":"a/b","tags":["x"],"n":1.5}');
+        expect($accessor->toJson())->toBe('{"name":"Zoë","path":"a/b","tags":["x"],"n":1.5}');
+        expect($accessor->toJson(true))->toBe(
+            "{\n    \"name\": \"Zoë\",\n    \"path\": \"a/b\",\n    \"tags\": [\n        \"x\"\n    ],\n    \"n\": 1.5\n}"
+        );
+    });
+});
+
 describe(Inline::class . ' > withStrictMode (parity)', function (): void {
     beforeEach(function (): void {
         $this->inline = new Inline();
