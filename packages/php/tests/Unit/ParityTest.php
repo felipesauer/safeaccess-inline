@@ -537,3 +537,42 @@ describe(Inline::class . ' > getRaw (parity)', function (): void {
         expect($accessor->getRaw())->toBe($raw);
     });
 });
+
+describe(Inline::class . ' > INI arrays and comments (parity)', function (): void {
+    it('reads lists, maps, inline comments and quoted values the same way', function (): void {
+        $accessor = Inline::fromIni(implode("\n", [
+            'hosts[]=a',
+            'hosts[]=b',
+            'port=5432 ; default',
+            'v="a;b" ; note',
+            'b="true"',
+            'z=',
+            '[db]',
+            'replicas[]=r1',
+            'replicas[]=r2',
+            'opt[host]=localhost',
+            'opt[port]=5432',
+        ]));
+
+        expect($accessor->all())->toBe([
+            'hosts' => ['a', 'b'],
+            'port' => 5432,
+            'v' => 'a;b',
+            'b' => 'true',
+            'z' => '',
+            'db' => ['replicas' => ['r1', 'r2'], 'opt' => ['host' => 'localhost', 'port' => 5432]],
+        ]);
+    });
+
+    it('turns lists into keyed maps the same way', function (): void {
+        $accessor = Inline::fromIni(implode("\n", [
+            'a=null', 'a[]=1', 'm[k]=v', 'm[10]=a', 'm[]=b', 'l[]=a', 'l[5]=b', 'l[]=c',
+        ]));
+
+        expect($accessor->all())->toBe([
+            'a' => [1],
+            'm' => ['k' => 'v', 10 => 'a', 11 => 'b'],
+            'l' => [0 => 'a', 5 => 'b', 6 => 'c'],
+        ]);
+    });
+});
