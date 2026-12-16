@@ -19,6 +19,12 @@
   <img src="https://img.shields.io/endpoint?style=flat&url=https%3A%2F%2Fbadge-api.stryker-mutator.io%2Fgithub.com%2Ffelipesauer%2Fsafeaccess-inline%2Fmain" alt="JS Stryker MSI">
 </p>
 
+<p align="center">
+  <a href="https://felipesauer.github.io/safeaccess-inline/"><strong>Documentation</strong></a> ·
+  <a href="https://felipesauer.github.io/safeaccess-inline/playground">Playground</a> ·
+  <a href="https://felipesauer.github.io/safeaccess-inline/llms.txt">llms.txt</a>
+</p>
+
 ---
 
 ## The problem

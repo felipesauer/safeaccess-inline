@@ -71,6 +71,23 @@ PHP has the matching set, run from `packages/php`:
 | `composer analyse`       | Run PHPStan                                 |
 | `composer format`        | Apply php-cs-fixer                          |
 
+## Documentation site
+
+The site at <https://felipesauer.github.io/safeaccess-inline/> is built with
+VitePress from `site/` and deployed by `.github/workflows/docs.yml` on every
+push to `main` that touches it. Run these from the repository root:
+
+| Script                 | Purpose                                             |
+| ---------------------- | --------------------------------------------------- |
+| `npm run docs:dev`     | Serve the site locally with hot reload              |
+| `npm run docs:build`   | Build the site, plus `llms.txt` and `llms-full.txt` |
+| `npm run docs:preview` | Serve the last build                                |
+
+The playground page runs the library from `packages/js/src`, so it always
+shows the behaviour of the current commit. When you add a page, list it in the
+sidebar in `site/.vitepress/config.mts` and in `site/scripts/llms.mjs`; the
+build fails if a page is missing from the latter.
+
 ## A note on TypeScript 7
 
 `typescript@7` is the compiler rewritten in Go. The npm package is now a
