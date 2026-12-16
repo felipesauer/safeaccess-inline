@@ -537,3 +537,23 @@ describe(Inline::class . ' > getRaw (parity)', function (): void {
         expect($accessor->getRaw())->toBe($raw);
     });
 });
+
+describe(Inline::class . ' > filter precedence and grouping (parity)', function (): void {
+    $json = '[{"name":"Alice","age":25,"role":"admin"},{"name":"Bob","age":17,"role":"user"},{"name":"Carol","age":30,"role":"admin"}]';
+
+    it('binds AND tighter than OR', function () use ($json): void {
+        expect(Inline::fromJson($json)->get("[?name=='Bob' || role=='admin' && age>26].name"))->toBe(['Bob', 'Carol']);
+    });
+
+    it('groups with parentheses and negates with !', function () use ($json): void {
+        expect(Inline::fromJson($json)->get("[?(role=='admin' || age<18) && !name=='Carol'].name"))->toBe(['Alice', 'Bob']);
+    });
+
+    it('resolves @.field in a plain comparison', function () use ($json): void {
+        expect(Inline::fromJson($json)->get('[?@.age > 20].name'))->toBe(['Alice', 'Carol']);
+    });
+
+    it('throws on a malformed filter', function () use ($json): void {
+        expect(fn () => Inline::fromJson($json)->get('[?foo bar > 1]'))->toThrow(InvalidFormatException::class);
+    });
+});

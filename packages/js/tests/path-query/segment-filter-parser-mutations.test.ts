@@ -78,44 +78,34 @@ describe(`${SegmentFilterParser.name} > parse edge cases`, () => {
         expect(expr.conditions[0].funcArgs![0]).toBe('@.items');
     });
 
-    it('rejects mismatched single-double quote delimiters as unquoted value', () => {
+    it('rejects mismatched single-double quote delimiters', () => {
         const parser = new SegmentFilterParser(new SecurityGuard());
 
-        const expr = parser.parse('name == \'Alice"');
-
-        expect(expr.conditions[0].value).toBe('\'Alice"');
+        expect(() => parser.parse('name == \'Alice"')).toThrow(InvalidFormatException);
     });
 
     it('rejects string starting with quote but not ending with same quote', () => {
         const parser = new SegmentFilterParser(new SecurityGuard());
 
-        const expr = parser.parse("name == 'incomplete");
-
-        expect(expr.conditions[0].value).toBe("'incomplete");
+        expect(() => parser.parse("name == 'incomplete")).toThrow(InvalidFormatException);
     });
 
     it('rejects string ending with quote but not starting with it', () => {
         const parser = new SegmentFilterParser(new SecurityGuard());
 
-        const expr = parser.parse("name == incomplete'");
-
-        expect(expr.conditions[0].value).toBe("incomplete'");
+        expect(() => parser.parse("name == incomplete'")).toThrow(InvalidFormatException);
     });
 
     it('rejects string starting with double quote but ending without it', () => {
         const parser = new SegmentFilterParser(new SecurityGuard());
 
-        const expr = parser.parse('name == "incomplete');
-
-        expect(expr.conditions[0].value).toBe('"incomplete');
+        expect(() => parser.parse('name == "incomplete')).toThrow(InvalidFormatException);
     });
 
     it('rejects string ending with double quote but not starting with it', () => {
         const parser = new SegmentFilterParser(new SecurityGuard());
 
-        const expr = parser.parse('name == incomplete"');
-
-        expect(expr.conditions[0].value).toBe('incomplete"');
+        expect(() => parser.parse('name == incomplete"')).toThrow(InvalidFormatException);
     });
 
     it('parses integer value without decimal as int (not float)', () => {
@@ -349,12 +339,10 @@ describe(`${SegmentFilterParser.name} > evaluate edge cases`, () => {
         expect(parser.evaluate({ x: 1 }, expr)).toBe(true);
     });
 
-    it('arithmetic regex rejects multi-operator expressions', () => {
+    it('rejects multi-operator arithmetic expressions', () => {
         const parser = new SegmentFilterParser(new SecurityGuard());
 
-        const expr = parser.parse('@.a + @.b - @.c > 0');
-
-        expect(parser.evaluate({ a: 10, b: 5, c: 3 }, expr)).toBe(false);
+        expect(() => parser.parse('@.a + @.b - @.c > 0')).toThrow(InvalidFormatException);
     });
 
     it('resolves plain field name without @. prefix in arithmetic', () => {

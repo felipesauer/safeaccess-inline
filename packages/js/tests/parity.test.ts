@@ -434,3 +434,31 @@ describe(`${Inline.name} > PathQuery > combined queries (parity)`, () => {
         expect(accessor.get('level1.level2.level3.value')).toBe('deep');
     });
 });
+
+describe(`${Inline.name} > filter precedence and grouping (parity)`, () => {
+    const users = Inline.fromJson(
+        '[{"name":"Alice","age":25,"role":"admin"},{"name":"Bob","age":17,"role":"user"},{"name":"Carol","age":30,"role":"admin"}]',
+    );
+
+    it('binds AND tighter than OR', () => {
+        expect(users.get('[?name=="Bob" || role=="admin" && age>26].name')).toEqual([
+            'Bob',
+            'Carol',
+        ]);
+    });
+
+    it('groups with parentheses and negates with !', () => {
+        expect(users.get('[?(role=="admin" || age<18) && !name=="Carol"].name')).toEqual([
+            'Alice',
+            'Bob',
+        ]);
+    });
+
+    it('resolves @.field in a plain comparison', () => {
+        expect(users.get('[?@.age > 20].name')).toEqual(['Alice', 'Carol']);
+    });
+
+    it('throws on a malformed filter', () => {
+        expect(() => users.get('[?foo bar > 1]')).toThrow(InvalidFormatException);
+    });
+});
