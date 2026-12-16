@@ -9,6 +9,7 @@ import { SegmentFilterParser } from '../path-query/segment-filter-parser.js';
 import { SegmentParser } from '../path-query/segment-parser.js';
 import { SegmentPathResolver } from '../path-query/segment-path-resolver.js';
 import type { Segment } from '../path-query/segment-type.js';
+import { hasKey, isListIndex } from './has-key.js';
 
 /**
  * Core dot-notation parser for reading, writing, and removing nested values.
@@ -190,7 +191,7 @@ export class DotNotationParser implements ValidatableParserInterface {
                 /* Stryker disable next-line ConditionalExpression -- equivalent: false||null-check||own-check still returns default for primitives */
                 typeof current !== 'object' ||
                 current === null ||
-                !Object.prototype.hasOwnProperty.call(current, key)
+                !hasKey(current, String(key))
             ) {
                 return defaultValue;
             }
@@ -252,7 +253,7 @@ export class DotNotationParser implements ValidatableParserInterface {
         data: Record<string, unknown>,
         segments: Array<string | number>,
     ): Record<string, unknown> {
-        /* Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: empty segments → eraseAt hits undefined key → hasOwnProperty false → returns data anyway */
+        /* Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: empty segments → eraseAt hits undefined key → hasKey false → returns data anyway */
         if (segments.length === 0) {
             return data;
         }
@@ -392,23 +393,58 @@ export class DotNotationParser implements ValidatableParserInterface {
         index: number,
         value: unknown,
     ): Record<string, unknown> {
-        const key = segments[index] as string;
+        const key = String(segments[index]);
         this.securityGuard.assertSafeKey(key);
-        const copy = { ...data };
 
         if (index === segments.length - 1) {
-            copy[key] = value;
-            return copy;
+            return this.assign(data, key, value);
         }
 
-        const child = copy[key];
-        const childObj =
-            /* Stryker disable next-line ConditionalExpression -- equivalent: child !== null → true still handles array via !Array.isArray */
-            typeof child === 'object' && child !== null && !Array.isArray(child)
+        const child: unknown = (data as Record<string, unknown>)[key];
+        // A missing or scalar intermediate starts as an empty list, as PHP does with [],
+        // so 'tags.0' creates a list and 'user.name' an object.
+        const container =
+            typeof child === 'object' && child !== null && hasKey(data, key)
                 ? (child as Record<string, unknown>)
-                : {};
+                : ([] as unknown as Record<string, unknown>);
 
-        copy[key] = this.writeAt(childObj, segments, index + 1, value);
+        return this.assign(data, key, this.writeAt(container, segments, index + 1, value));
+    }
+
+    /**
+     * Return a copy of a container with one key assigned, keeping lists as lists.
+     *
+     * Mirrors PHP array semantics: a list stays a list when the key replaces an
+     * existing index or appends at the end; any other key turns it into an object
+     * whose keys are the former indices.
+     *
+     * @param data - Object or array to copy.
+     * @param key - Key to assign.
+     * @param value - Value to assign.
+     * @returns Modified copy of the container.
+     */
+    private assign(
+        data: Record<string, unknown>,
+        key: string,
+        value: unknown,
+    ): Record<string, unknown> {
+        if (Array.isArray(data)) {
+            if (isListIndex(key) && Number(key) <= data.length) {
+                const list: unknown[] = [...(data as unknown[])];
+                list[Number(key)] = value;
+                return list as unknown as Record<string, unknown>;
+            }
+
+            const converted: Record<string, unknown> = {};
+            (data as unknown[]).forEach((item, i) => {
+                converted[String(i)] = item;
+            });
+            converted[key] = value;
+            return converted;
+        }
+
+        const copy = { ...data };
+        copy[key] = value;
         return copy;
     }
 
@@ -427,29 +463,58 @@ export class DotNotationParser implements ValidatableParserInterface {
         segments: Array<string | number>,
         index: number,
     ): Record<string, unknown> {
-        const key = segments[index] as string;
+        const key = String(segments[index]);
         this.securityGuard.assertSafeKey(key);
 
-        /* Stryker disable next-line ConditionalExpression,BlockStatement -- equivalent: missing key → continue to delete copy[undefined] which is a no-op */
-        if (!Object.prototype.hasOwnProperty.call(data, key)) {
+        if (!hasKey(data, key)) {
             return data;
         }
 
-        const copy = { ...data };
-
-        /* Stryker disable next-line ConditionalExpression -- equivalent: terminal vs recurse; extra recursion with empty segments produces the same delete */
         if (index === segments.length - 1) {
-            delete copy[key];
-            return copy;
+            return this.without(data, key);
         }
 
-        const child = copy[key];
-        /* Stryker disable next-line ConditionalExpression -- equivalent: false||null removes only null guard but hasOwnProperty on non-objects still returns copy unchanged */
+        const child = (data as Record<string, unknown>)[key];
         if (typeof child !== 'object' || child === null) {
-            return copy;
+            return data;
         }
 
-        copy[key] = this.eraseAt(child as Record<string, unknown>, segments, index + 1);
+        return this.assign(
+            data,
+            key,
+            this.eraseAt(child as Record<string, unknown>, segments, index + 1),
+        );
+    }
+
+    /**
+     * Return a copy of a container without one key, keeping lists as lists where PHP does.
+     *
+     * Removing the last index of a list keeps a list; removing any other index leaves
+     * gaps, so the result becomes an object keyed by the remaining indices, as PHP
+     * `unset()` does.
+     *
+     * @param data - Object or array to copy.
+     * @param key - Key to remove; the caller has checked that it exists.
+     * @returns Modified copy of the container.
+     */
+    private without(data: Record<string, unknown>, key: string): Record<string, unknown> {
+        if (Array.isArray(data)) {
+            const list = data as unknown[];
+            if (Number(key) === list.length - 1) {
+                return list.slice(0, -1) as unknown as Record<string, unknown>;
+            }
+
+            const converted: Record<string, unknown> = {};
+            list.forEach((item, i) => {
+                if (String(i) !== key) {
+                    converted[String(i)] = item;
+                }
+            });
+            return converted;
+        }
+
+        const copy = { ...data };
+        delete copy[key];
         return copy;
     }
 

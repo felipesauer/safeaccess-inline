@@ -2,6 +2,7 @@ import type { FilterEvaluatorInterface } from '../contracts/filter-evaluator-int
 import { SecurityException } from '../exceptions/security-exception.js';
 import { SegmentType } from './segment-type.js';
 import type { Segment, FilterExpression, ProjectionField } from './segment-type.js';
+import { hasKey } from '../core/has-key.js';
 
 /**
  * Resolve typed path segments against nested data structures.
@@ -96,11 +97,7 @@ export class SegmentPathResolver {
         const segment = segments[index];
         const keyValue = 'value' in segment ? (segment as { value: string }).value : '';
 
-        if (
-            typeof current === 'object' &&
-            current !== null &&
-            Object.prototype.hasOwnProperty.call(current, keyValue)
-        ) {
+        if (typeof current === 'object' && current !== null && hasKey(current, keyValue)) {
             return this.resolve(
                 (current as Record<string, unknown>)[keyValue],
                 segments,
@@ -285,7 +282,7 @@ export class SegmentPathResolver {
         const obj = current as Record<string, unknown>;
 
         return multiKeys.map((k) => {
-            const val = Object.prototype.hasOwnProperty.call(obj, k) ? obj[k] : defaultValue;
+            const val = hasKey(obj, k) ? obj[k] : defaultValue;
             return this.resolve(val, segments, nextIndex, defaultValue, maxDepth);
         });
     }
@@ -435,9 +432,7 @@ export class SegmentPathResolver {
             const obj = item as Record<string, unknown>;
             const result: Record<string, unknown> = {};
             for (const field of fields) {
-                result[field.alias] = Object.prototype.hasOwnProperty.call(obj, field.source)
-                    ? obj[field.source]
-                    : null;
+                result[field.alias] = hasKey(obj, field.source) ? obj[field.source] : null;
             }
             return result;
         };
@@ -485,7 +480,7 @@ export class SegmentPathResolver {
 
         const obj = current as Record<string, unknown>;
 
-        if (Object.prototype.hasOwnProperty.call(obj, key)) {
+        if (hasKey(obj, key)) {
             if (nextIndex >= segments.length) {
                 results.push(obj[key]);
             } else {
