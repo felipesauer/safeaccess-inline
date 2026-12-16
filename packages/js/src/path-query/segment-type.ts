@@ -42,9 +42,13 @@ export enum SegmentType {
     Projection = 'projection',
 }
 
-/** Parsed filter expression structure. */
+/**
+ * Parsed filter expression structure.
+ *
+ * Terms are joined left to right by `logicals`; `&&` binds tighter than `||`.
+ */
 export interface FilterExpression {
-    readonly conditions: ReadonlyArray<FilterCondition>;
+    readonly conditions: ReadonlyArray<FilterTerm>;
     readonly logicals: ReadonlyArray<string>;
 }
 
@@ -55,7 +59,17 @@ export interface FilterCondition {
     readonly value: boolean | null | number | string;
     readonly func?: string;
     readonly funcArgs?: ReadonlyArray<string>;
+    readonly negated?: boolean;
 }
+
+/** A parenthesised sub-expression, optionally negated with `!`. */
+export interface FilterGroup {
+    readonly group: FilterExpression;
+    readonly negated?: boolean;
+}
+
+/** One term of a filter expression: a condition or a parenthesised group. */
+export type FilterTerm = FilterCondition | FilterGroup;
 
 /** Projection field mapping. */
 export interface ProjectionField {

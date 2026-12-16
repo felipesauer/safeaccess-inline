@@ -55,6 +55,16 @@ describe(Inline::class . ' > fromAny (parity)', function (): void {
     });
 });
 
+describe(Inline::class . ' > toJson (parity)', function (): void {
+    it('serializes the same data to the same text', function (): void {
+        $accessor = Inline::fromJson('{"name":"Zoë","path":"a/b","tags":["x"],"n":1.5}');
+        expect($accessor->toJson())->toBe('{"name":"Zoë","path":"a/b","tags":["x"],"n":1.5}');
+        expect($accessor->toJson(true))->toBe(
+            "{\n    \"name\": \"Zoë\",\n    \"path\": \"a/b\",\n    \"tags\": [\n        \"x\"\n    ],\n    \"n\": 1.5\n}"
+        );
+    });
+});
+
 describe(Inline::class . ' > withStrictMode (parity)', function (): void {
     beforeEach(function (): void {
         $this->inline = new Inline();
@@ -312,6 +322,26 @@ describe(Inline::class . ' > PathQuery > multi-key and multi-index (parity)', fu
     });
 });
 
+describe(Inline::class . ' > XML entities, CDATA and attributes (parity)', function (): void {
+    it('reads entities, CDATA and attributes the same way', function (): void {
+        $accessor = Inline::fromXml(
+            '<config id="7"><name>a &amp; b</name><code><![CDATA[<b>hi</b>]]></code>'
+            . '<db driver="pg"><host>localhost</host></db><flag enabled="true"/>'
+            . '<tag>x</tag><tag>y</tag></config>'
+        );
+
+        expect($accessor->all())->toBe([
+            '@attributes' => ['id' => '7'],
+            'name' => 'a & b',
+            'code' => '<b>hi</b>',
+            'db' => ['@attributes' => ['driver' => 'pg'], 'host' => 'localhost'],
+            'flag' => ['@attributes' => ['enabled' => 'true']],
+            'tag' => ['x', 'y'],
+        ]);
+        expect($accessor->get('db.@attributes.driver'))->toBe('pg');
+    });
+});
+
 describe(Inline::class . ' > PathQuery > slice (parity)', function (): void {
     beforeEach(function (): void {
         $this->inline = new Inline();
@@ -437,6 +467,28 @@ describe(Inline::class . ' > fromObject (parity)', function (): void {
     });
 });
 
+describe(Inline::class . ' > ENV values (parity)', function (): void {
+    it('reads export lines, inline comments and quoted hashes the same way', function (): void {
+        $accessor = Inline::fromEnv(implode("\n", [
+            'export API_URL=https://example.test',
+            'PORT=8080 # web port',
+            'COLOR=#fff',
+            'TAG=a#b',
+            'MSG="a # b" # note',
+            'BROKEN="abc',
+        ]));
+
+        expect($accessor->all())->toBe([
+            'API_URL' => 'https://example.test',
+            'PORT' => '8080',
+            'COLOR' => '#fff',
+            'TAG' => 'a#b',
+            'MSG' => 'a # b',
+            'BROKEN' => '"abc',
+        ]);
+    });
+});
+
 describe(Inline::class . ' > make (parity)', function (): void {
     it('creates IniAccessor by class-string', function (): void {
         $accessor = Inline::make(IniAccessor::class, "[section]\nkey=value");
@@ -488,6 +540,45 @@ describe(Inline::class . ' > getMany (parity)', function (): void {
     });
 });
 
+describe(Inline::class . ' > INI arrays and comments (parity)', function (): void {
+    it('reads lists, maps, inline comments and quoted values the same way', function (): void {
+        $accessor = Inline::fromIni(implode("\n", [
+            'hosts[]=a',
+            'hosts[]=b',
+            'port=5432 ; default',
+            'v="a;b" ; note',
+            'b="true"',
+            'z=',
+            '[db]',
+            'replicas[]=r1',
+            'replicas[]=r2',
+            'opt[host]=localhost',
+            'opt[port]=5432',
+        ]));
+
+        expect($accessor->all())->toBe([
+            'hosts' => ['a', 'b'],
+            'port' => 5432,
+            'v' => 'a;b',
+            'b' => 'true',
+            'z' => '',
+            'db' => ['replicas' => ['r1', 'r2'], 'opt' => ['host' => 'localhost', 'port' => 5432]],
+        ]);
+    });
+
+    it('turns lists into keyed maps the same way', function (): void {
+        $accessor = Inline::fromIni(implode("\n", [
+            'a=null', 'a[]=1', 'm[k]=v', 'm[10]=a', 'm[]=b', 'l[]=a', 'l[5]=b', 'l[]=c',
+        ]));
+
+        expect($accessor->all())->toBe([
+            'a' => [1],
+            'm' => ['k' => 'v', 10 => 'a', 11 => 'b'],
+            'l' => [0 => 'a', 5 => 'b', 6 => 'c'],
+        ]);
+    });
+});
+
 describe(Inline::class . ' > keys (parity)', function (): void {
     it('returns string keys for object-keyed data', function (): void {
         $accessor = Inline::fromJson('{"name":"Alice","age":30}');
@@ -535,5 +626,76 @@ describe(Inline::class . ' > getRaw (parity)', function (): void {
         $raw = 'APP_NAME=MyApp';
         $accessor = Inline::fromEnv($raw);
         expect($accessor->getRaw())->toBe($raw);
+    });
+});
+
+describe(Inline::class . ' > filter precedence and grouping (parity)', function (): void {
+    $json = '[{"name":"Alice","age":25,"role":"admin"},{"name":"Bob","age":17,"role":"user"},{"name":"Carol","age":30,"role":"admin"}]';
+
+    it('binds AND tighter than OR', function () use ($json): void {
+        expect(Inline::fromJson($json)->get("[?name=='Bob' || role=='admin' && age>26].name"))->toBe(['Bob', 'Carol']);
+    });
+
+    it('groups with parentheses and negates with !', function () use ($json): void {
+        expect(Inline::fromJson($json)->get("[?(role=='admin' || age<18) && !name=='Carol'].name"))->toBe(['Alice', 'Bob']);
+    });
+
+    it('resolves @.field in a plain comparison', function () use ($json): void {
+        expect(Inline::fromJson($json)->get('[?@.age > 20].name'))->toBe(['Alice', 'Carol']);
+    });
+
+    it('throws on a malformed filter', function () use ($json): void {
+        expect(fn () => Inline::fromJson($json)->get('[?foo bar > 1]'))->toThrow(InvalidFormatException::class);
+    });
+});
+
+describe(Inline::class . ' > writes on lists (parity)', function (): void {
+    $json = static fn (object $accessor): string => (string) json_encode($accessor->all());
+
+    it('replaces an existing index and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2,3]}')->set('l.1', 9)))->toBe('{"l":[1,9,3]}');
+    });
+
+    it('appends at the next index and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2]}')->set('l.2', 3)))->toBe('{"l":[1,2,3]}');
+    });
+
+    it('turns the list into keyed data when the index leaves a gap', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2]}')->set('l.5', 3)))
+            ->toBe('{"l":{"0":1,"1":2,"5":3}}');
+    });
+
+    it('turns the list into keyed data when a named key is set', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2]}')->set('l.x', 3)))
+            ->toBe('{"l":{"0":1,"1":2,"x":3}}');
+    });
+
+    it('sets a field inside a list item and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[{"a":1},{"a":2}]}')->set('l.0.a', 9)))
+            ->toBe('{"l":[{"a":9},{"a":2}]}');
+    });
+
+    it('keeps the list when the last index is removed', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2,3]}')->remove('l.2')))->toBe('{"l":[1,2]}');
+    });
+
+    it('turns the list into keyed data when an inner index is removed', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2,3]}')->remove('l.0')))->toBe('{"l":{"1":2,"2":3}}');
+    });
+
+    it('removes a field inside a list item and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[{"a":1,"b":2}]}')->remove('l.0.a')))
+            ->toBe('{"l":[{"b":2}]}');
+    });
+
+    it('merges into a list item and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[{"a":1},{"a":2}]}')->merge('l.0', ['b' => 2])))
+            ->toBe('{"l":[{"a":1,"b":2},{"a":2}]}');
+    });
+
+    it('does not expose list properties as keys', function (): void {
+        $accessor = Inline::fromJson('{"l":[1,2]}');
+        expect($accessor->get('l.length'))->toBeNull();
+        expect($accessor->has('l.length'))->toBeFalse();
     });
 });

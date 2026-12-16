@@ -56,6 +56,29 @@ describe(`${Inline.name} > fromObject (static)`, () => {
     });
 });
 
+describe(`${Inline.name} > ENV values (parity)`, () => {
+    it('reads export lines, inline comments and quoted hashes the same way', () => {
+        const accessor = Inline.fromEnv(
+            [
+                'export API_URL=https://example.test',
+                'PORT=8080 # web port',
+                'COLOR=#fff',
+                'TAG=a#b',
+                'MSG="a # b" # note',
+                'BROKEN="abc',
+            ].join('\n'),
+        );
+        expect(accessor.all()).toEqual({
+            API_URL: 'https://example.test',
+            PORT: '8080',
+            COLOR: '#fff',
+            TAG: 'a#b',
+            MSG: 'a # b',
+            BROKEN: '"abc',
+        });
+    });
+});
+
 describe(`${Inline.name} > make (parity)`, () => {
     it('creates IniAccessor by constructor', () => {
         const accessor = Inline.make(IniAccessor, '[section]\nkey=value');
@@ -145,6 +168,16 @@ describe(`${Inline.name} > getRaw (parity)`, () => {
     });
 });
 
+describe(`${Inline.name} > toJson (parity)`, () => {
+    it('serializes the same data to the same text', () => {
+        const accessor = Inline.fromJson('{"name":"Zoë","path":"a/b","tags":["x"],"n":1.5}');
+        expect(accessor.toJson()).toBe('{"name":"Zoë","path":"a/b","tags":["x"],"n":1.5}');
+        expect(accessor.toJson(true)).toBe(
+            '{\n    "name": "Zoë",\n    "path": "a/b",\n    "tags": [\n        "x"\n    ],\n    "n": 1.5\n}',
+        );
+    });
+});
+
 describe(`${Inline.name} > withStrictMode (parity)`, () => {
     it('withStrictMode(false) bypasses payload size validation for JSON', () => {
         const secParser = new SecurityParser({ maxPayloadBytes: 5 });
@@ -206,6 +239,47 @@ describe(`${Inline.name} > withStrictMode + make (parity)`, () => {
                 .withStrictMode(true)
                 .make(JsonAccessor, '{"name":"Alice"}'),
         ).toThrow(SecurityException);
+    });
+});
+
+describe(`${Inline.name} > INI arrays and comments (parity)`, () => {
+    it('reads lists, maps, inline comments and quoted values the same way', () => {
+        const accessor = Inline.fromIni(
+            [
+                'hosts[]=a',
+                'hosts[]=b',
+                'port=5432 ; default',
+                'v="a;b" ; note',
+                'b="true"',
+                'z=',
+                '[db]',
+                'replicas[]=r1',
+                'replicas[]=r2',
+                'opt[host]=localhost',
+                'opt[port]=5432',
+            ].join('\n'),
+        );
+        expect(accessor.all()).toEqual({
+            hosts: ['a', 'b'],
+            port: 5432,
+            v: 'a;b',
+            b: 'true',
+            z: '',
+            db: { replicas: ['r1', 'r2'], opt: { host: 'localhost', port: 5432 } },
+        });
+    });
+
+    it('turns lists into keyed maps the same way', () => {
+        const accessor = Inline.fromIni(
+            ['a=null', 'a[]=1', 'm[k]=v', 'm[10]=a', 'm[]=b', 'l[]=a', 'l[5]=b', 'l[]=c'].join(
+                '\n',
+            ),
+        );
+        expect(accessor.all()).toEqual({
+            a: [1],
+            m: { k: 'v', '10': 'a', '11': 'b' },
+            l: { '0': 'a', '5': 'b', '6': 'c' },
+        });
     });
 });
 
@@ -336,6 +410,25 @@ describe(`${Inline.name} > PathQuery > multi-key and multi-index (parity)`, () =
     });
 });
 
+describe(`${Inline.name} > XML entities, CDATA and attributes (parity)`, () => {
+    it('reads entities, CDATA and attributes the same way', () => {
+        const accessor = Inline.fromXml(
+            '<config id="7"><name>a &amp; b</name><code><![CDATA[<b>hi</b>]]></code>' +
+                '<db driver="pg"><host>localhost</host></db><flag enabled="true"/>' +
+                '<tag>x</tag><tag>y</tag></config>',
+        );
+        expect(accessor.all()).toEqual({
+            '@attributes': { id: '7' },
+            name: 'a & b',
+            code: '<b>hi</b>',
+            db: { '@attributes': { driver: 'pg' }, host: 'localhost' },
+            flag: { '@attributes': { enabled: 'true' } },
+            tag: ['x', 'y'],
+        });
+        expect(accessor.get('db.@attributes.driver')).toBe('pg');
+    });
+});
+
 describe(`${Inline.name} > PathQuery > slice (parity)`, () => {
     it('slices an array [1:3]', () => {
         const accessor = Inline.fromArray({ items: [10, 20, 30, 40, 50] });
@@ -432,5 +525,89 @@ describe(`${Inline.name} > PathQuery > combined queries (parity)`, () => {
             level1: { level2: { level3: { value: 'deep' } } },
         });
         expect(accessor.get('level1.level2.level3.value')).toBe('deep');
+    });
+});
+
+describe(`${Inline.name} > filter precedence and grouping (parity)`, () => {
+    const users = Inline.fromJson(
+        '[{"name":"Alice","age":25,"role":"admin"},{"name":"Bob","age":17,"role":"user"},{"name":"Carol","age":30,"role":"admin"}]',
+    );
+
+    it('binds AND tighter than OR', () => {
+        expect(users.get('[?name=="Bob" || role=="admin" && age>26].name')).toEqual([
+            'Bob',
+            'Carol',
+        ]);
+    });
+
+    it('groups with parentheses and negates with !', () => {
+        expect(users.get('[?(role=="admin" || age<18) && !name=="Carol"].name')).toEqual([
+            'Alice',
+            'Bob',
+        ]);
+    });
+
+    it('resolves @.field in a plain comparison', () => {
+        expect(users.get('[?@.age > 20].name')).toEqual(['Alice', 'Carol']);
+    });
+
+    it('throws on a malformed filter', () => {
+        expect(() => users.get('[?foo bar > 1]')).toThrow(InvalidFormatException);
+    });
+});
+
+describe(`${Inline.name} > writes on lists (parity)`, () => {
+    const json = (accessor: { all(): unknown }): string => JSON.stringify(accessor.all());
+
+    it('replaces an existing index and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').set('l.1', 9))).toBe('{"l":[1,9,3]}');
+    });
+
+    it('appends at the next index and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.2', 3))).toBe('{"l":[1,2,3]}');
+    });
+
+    it('turns the list into keyed data when the index leaves a gap', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.5', 3))).toBe(
+            '{"l":{"0":1,"1":2,"5":3}}',
+        );
+    });
+
+    it('turns the list into keyed data when a named key is set', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.x', 3))).toBe(
+            '{"l":{"0":1,"1":2,"x":3}}',
+        );
+    });
+
+    it('sets a field inside a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1},{"a":2}]}').set('l.0.a', 9))).toBe(
+            '{"l":[{"a":9},{"a":2}]}',
+        );
+    });
+
+    it('keeps the list when the last index is removed', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').remove('l.2'))).toBe('{"l":[1,2]}');
+    });
+
+    it('turns the list into keyed data when an inner index is removed', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').remove('l.0'))).toBe('{"l":{"1":2,"2":3}}');
+    });
+
+    it('removes a field inside a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1,"b":2}]}').remove('l.0.a'))).toBe(
+            '{"l":[{"b":2}]}',
+        );
+    });
+
+    it('merges into a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1},{"a":2}]}').merge('l.0', { b: 2 }))).toBe(
+            '{"l":[{"a":1,"b":2},{"a":2}]}',
+        );
+    });
+
+    it('does not expose list properties as keys', () => {
+        const accessor = Inline.fromJson('{"l":[1,2]}');
+        expect(accessor.get('l.length')).toBeNull();
+        expect(accessor.has('l.length')).toBe(false);
     });
 });

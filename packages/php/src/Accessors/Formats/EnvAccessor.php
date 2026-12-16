@@ -65,20 +65,35 @@ final class EnvAccessor extends AbstractAccessor
                 continue;
             }
 
-            $key = trim(substr($line, 0, $eqPos));
-            $value = trim(substr($line, $eqPos + 1));
+            $key = (string) preg_replace('/^export\s+/', '', trim(substr($line, 0, $eqPos)));
 
-            // Strip surrounding quotes
-            if (
-                (str_starts_with($value, '"') && str_ends_with($value, '"')) ||
-                (str_starts_with($value, "'") && str_ends_with($value, "'"))
-            ) {
-                $value = substr($value, 1, -1);
-            }
-
-            $result[$key] = $value;
+            $result[$key] = $this->parseValue(trim(substr($line, $eqPos + 1)));
         }
 
         return $result;
+    }
+
+    /**
+     * Read one value: unquote a quoted value, or drop an inline comment.
+     *
+     * A quoted value ends at its closing quote, so `"a # b" # note` gives `a # b`.
+     * An unquoted value ends before a `#` that follows whitespace, so
+     * `1 # note` gives `1` while `#fff` and `a#b` are kept.
+     *
+     * @param string $value Trimmed text after the first `=`.
+     *
+     * @return string Parsed value.
+     */
+    private function parseValue(string $value): string
+    {
+        $quote = $value[0] ?? '';
+        if ($quote === '"' || $quote === "'") {
+            $end = strpos($value, $quote, 1);
+            if ($end !== false) {
+                return substr($value, 1, $end - 1);
+            }
+        }
+
+        return (string) preg_replace('/\s+#.*/', '', $value);
     }
 }

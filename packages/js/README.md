@@ -166,6 +166,7 @@ data.get('[?age>18]'); // Alice and Carol
 
 // Logical: && and ||
 data.get('[?age>18 && role=="admin"]'); // Alice and Carol
+data.get('[?(role=="admin" || age<18) && !name=="Carol"]'); // Alice and Bob
 
 // Built-in functions: starts_with, contains, values
 data.get('[?starts_with(@.name, "A")]'); // Alice
@@ -175,6 +176,8 @@ data.get('[?contains(@.name, "ob")]'); // Bob
 const orders = Inline.fromJson('[{"price": 10, "qty": 5}, {"price": 3, "qty": 2}]');
 orders.get('[?@.price * @.qty > 20]'); // first order only
 ```
+
+`&&` binds tighter than `||`, parentheses group conditions, and `!` negates a condition, a group or a function call. Fields can be written as `age` or `@.age`. A malformed filter, such as `[?foo bar > 1]`, an unclosed string or unbalanced parentheses, throws `InvalidFormatException` instead of matching nothing.
 
 ## Supported formats
 
@@ -235,6 +238,8 @@ const accessor = Inline.fromXml('<config><database><host>localhost</host></datab
 accessor.get('database.host'); // 'localhost'
 ```
 
+Both packages give the same shape, the one PHP's SimpleXML gives as JSON. Entities and CDATA are decoded to plain text, repeated elements become a list, and attributes sit under `@attributes`, so `<db driver="pg"><host>h</host></db>` gives `db.@attributes.driver` as `pg`. An element that has text and attributes gives its text only.
+
 </details>
 
 <details>
@@ -245,6 +250,8 @@ const accessor = Inline.fromIni('[database]\nhost=localhost\nport=5432');
 accessor.get('database.host'); // 'localhost'
 ```
 
+Repeated `key[]` lines build a list and `key[name]` lines build a map, so `hosts[]=a` and `hosts[]=b` give `hosts` as `['a', 'b']`. An unquoted value ends at `;`, so `port=5432 ; default` gives `5432`. A quoted value stays a string and keeps its `;`, and an empty value is an empty string.
+
 </details>
 
 <details>
@@ -254,6 +261,8 @@ accessor.get('database.host'); // 'localhost'
 const accessor = Inline.fromEnv('APP_NAME=MyApp\nAPP_DEBUG=true\nDB_HOST=localhost');
 accessor.get('DB_HOST'); // 'localhost'
 ```
+
+A leading `export` is dropped from the key. Quoted values end at their closing quote, so `MSG="a # b" # note` gives `a # b`. In an unquoted value, a `#` that follows whitespace starts a comment, so `PORT=8080 # web` gives `8080`, while `COLOR=#fff` and `TAG=a#b` keep their `#`.
 
 </details>
 
@@ -549,6 +558,7 @@ const accessor = Inline.withParserIntegration(csvIntegration).fromAny(csvString)
 | `hasAt(segments)`           | `boolean`                               |
 | `getMany(paths)`            | `Record<string, unknown>`               |
 | `all()`                     | `Record<string, unknown>`               |
+| `toJson(pretty?)`           | `string`                                |
 | `count(path?)`              | `number`                                |
 | `keys(path?)`               | `string[]`                              |
 | `getRaw()`                  | `unknown`                               |

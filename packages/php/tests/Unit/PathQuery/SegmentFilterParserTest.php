@@ -292,12 +292,18 @@ describe(SegmentFilterParser::class, function (): void {
             expect($parser->evaluate(['age' => 18], $expr))->toBeFalse();
         });
 
-        it('returns null from resolveArithmetic for a multi-operator field expression', function (): void {
-            // Line 372: resolveArithmetic preg_match fails → return null
+        it('rejects a multi-operator arithmetic field expression', function (): void {
             $parser = new SegmentFilterParser(new SecurityGuard());
-            $expr = $parser->parse('@.a + @.b + @.c > 0');
 
-            expect($parser->evaluate(['a' => 1, 'b' => 2, 'c' => 3], $expr))->toBeFalse();
+            expect(fn () => $parser->parse('@.a + @.b + @.c > 0'))->toThrow(InvalidFormatException::class);
+        });
+
+        it('returns null from resolveArithmetic for a hyphenated chain with no spaces', function (): void {
+            // resolveArithmetic preg_match fails → return null
+            $parser = new SegmentFilterParser(new SecurityGuard());
+            $expr = $parser->parse('a-b-c > 1');
+
+            expect($parser->evaluate(['a' => 9, 'b' => 1, 'c' => 1], $expr))->toBeFalse();
         });
 
         it('evaluates arithmetic with a float literal on the left side', function (): void {

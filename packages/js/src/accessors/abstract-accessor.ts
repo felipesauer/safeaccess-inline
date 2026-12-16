@@ -269,6 +269,22 @@ export abstract class AbstractAccessor implements AccessorsInterface {
     }
 
     /**
+     * Serialize the current data as JSON.
+     *
+     * The output matches PHP's `toJson()`: slashes and non-ASCII characters are
+     * written as they are, and `pretty` indents with four spaces.
+     *
+     * @param pretty - Indent the output for reading.
+     * @returns JSON text.
+     *
+     * @example
+     * Inline.fromYaml('name: Alice').toJson(); // '{"name":"Alice"}'
+     */
+    toJson(pretty: boolean = false): string {
+        return JSON.stringify(this._state.data, null, pretty ? 4 : undefined);
+    }
+
+    /**
      * Count elements at a path, or the root if null/undefined.
      *
      * @param path - Dot-notation path, or null/undefined for root.

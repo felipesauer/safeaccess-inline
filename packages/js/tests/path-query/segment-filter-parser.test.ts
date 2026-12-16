@@ -293,11 +293,10 @@ describe(SegmentFilterParser.name, () => {
             expect(parser.evaluate({ age: 18 }, expr)).toBe(false);
         });
 
-        it('returns null from resolveArithmetic for a multi-operator field expression', () => {
+        it('rejects a multi-operator arithmetic field expression', () => {
             const parser = new SegmentFilterParser(new SecurityGuard());
-            const expr = parser.parse('@.a + @.b + @.c > 0');
 
-            expect(parser.evaluate({ a: 1, b: 2, c: 3 }, expr)).toBe(false);
+            expect(() => parser.parse('@.a + @.b + @.c > 0')).toThrow(InvalidFormatException);
         });
 
         it('evaluates arithmetic with a float literal on the left side', () => {
