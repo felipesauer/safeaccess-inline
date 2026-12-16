@@ -16,7 +16,10 @@
         "test:mutation": "npm run test:mutation:js && npm run test:mutation:php",
         "lint:js": "cd packages/js && npm run lint",
         "format:js": "cd packages/js && npm run format",
-        "format:php": "cd packages/php && composer format"
+        "format:php": "cd packages/php && composer format",
+        "docs:dev": "vitepress dev site",
+        "docs:build": "vitepress build site && node site/scripts/llms.mjs",
+        "docs:preview": "vitepress preview site"
     },
     "devDependencies": {
         "@commitlint/cli": "^21.2",
