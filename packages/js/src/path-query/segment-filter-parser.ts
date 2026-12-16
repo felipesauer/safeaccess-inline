@@ -2,6 +2,7 @@ import type { FilterEvaluatorInterface } from '../contracts/filter-evaluator-int
 import type { SecurityGuardInterface } from '../contracts/security-guard-interface.js';
 import type { FilterCondition, FilterExpression, FilterTerm } from './segment-type.js';
 import { InvalidFormatException } from '../exceptions/invalid-format-exception.js';
+import { hasKey } from '../core/has-key.js';
 
 /**
  * Parse and evaluate filter predicate expressions for path queries.
@@ -548,11 +549,7 @@ export class SegmentFilterParser implements FilterEvaluatorInterface {
             for (const key of field.split('.')) {
                 this.guard.assertSafeKey(key);
 
-                if (
-                    typeof current === 'object' &&
-                    current !== null &&
-                    Object.prototype.hasOwnProperty.call(current, key)
-                ) {
+                if (typeof current === 'object' && current !== null && hasKey(current, key)) {
                     current = (current as Record<string, unknown>)[key];
                 } else {
                     return null;
