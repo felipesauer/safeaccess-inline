@@ -228,6 +228,32 @@ describe(DotNotationParser::class, function (): void {
             expect($result['user']['prefs']['color'])->toBe('blue');
             expect($result['user']['prefs']['size'])->toBe('large');
         });
+
+        it('replaces list items by index and keeps the list', function (): void {
+            $result = $this->parser->merge(['tags' => ['a', 'b', 'c']], 'tags', ['m']);
+
+            expect($result['tags'])->toBe(['m', 'b', 'c']);
+            expect(array_is_list($result['tags']))->toBeTrue();
+        });
+
+        it('appends at the next list index and keeps the list', function (): void {
+            $result = $this->parser->merge(['tags' => ['a', 'b']], 'tags', [2 => 'c']);
+
+            expect($result['tags'])->toBe(['a', 'b', 'c']);
+        });
+
+        it('stops being a list when a key skips ahead', function (): void {
+            $result = $this->parser->merge(['tags' => ['a']], 'tags', [3 => 'd']);
+
+            expect($result['tags'])->toBe([0 => 'a', 3 => 'd']);
+            expect(array_is_list($result['tags']))->toBeFalse();
+        });
+
+        it('deep-merges an associative item of a list', function (): void {
+            $result = $this->parser->merge(['l' => [['a' => 1]]], 'l', [0 => ['b' => 2]]);
+
+            expect($result['l'])->toBe([['a' => 1, 'b' => 2]]);
+        });
     });
 
     // getAt() / setAt() / removeAt()

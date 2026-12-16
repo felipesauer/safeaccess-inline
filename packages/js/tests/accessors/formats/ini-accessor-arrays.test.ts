@@ -42,6 +42,10 @@ describe(`${IniAccessor.name} arrays and comments`, () => {
         expect(ini('l[0]=a\nl[1]=b').get('l')).toEqual(['a', 'b']);
     });
 
+    it('replaces an existing item by index and keeps the list', () => {
+        expect(ini('k[]=1\nk[]=2\nk[0]=3').get('k')).toEqual([3, 2]);
+    });
+
     it('turns a list into a map when an index skips ahead', () => {
         expect(ini('l[]=a\nl[5]=b\nl[]=c').get('l')).toEqual({ '0': 'a', '5': 'b', '6': 'c' });
     });

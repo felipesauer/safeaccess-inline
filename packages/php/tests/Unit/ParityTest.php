@@ -577,6 +577,17 @@ describe(Inline::class . ' > INI arrays and comments (parity)', function (): voi
             'l' => [0 => 'a', 5 => 'b', 6 => 'c'],
         ]);
     });
+
+    it('replaces an existing list item by index the same way', function (): void {
+        $accessor = Inline::fromIni("k[]=1\nk[]=2\nk[0]=3");
+        expect($accessor->get('k'))->toBe([3, 2]);
+    });
+
+    it('keeps a list a list when merging into it the same way', function (): void {
+        $accessor = Inline::fromJson('{"tags":["a","b"]}');
+        expect($accessor->merge('tags', ['z'])->get('tags'))->toBe(['z', 'b']);
+        expect($accessor->merge('tags', [2 => 'c'])->get('tags'))->toBe(['a', 'b', 'c']);
+    });
 });
 
 describe(Inline::class . ' > keys (parity)', function (): void {

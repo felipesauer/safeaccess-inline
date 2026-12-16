@@ -281,6 +281,17 @@ describe(`${Inline.name} > INI arrays and comments (parity)`, () => {
             l: { '0': 'a', '5': 'b', '6': 'c' },
         });
     });
+
+    it('replaces an existing list item by index the same way', () => {
+        const accessor = Inline.fromIni('k[]=1\nk[]=2\nk[0]=3');
+        expect(accessor.get('k')).toEqual([3, 2]);
+    });
+
+    it('keeps a list a list when merging into it the same way', () => {
+        const accessor = Inline.fromJson('{"tags":["a","b"]}');
+        expect(accessor.merge('tags', ['z']).get('tags')).toEqual(['z', 'b']);
+        expect(accessor.merge('tags', { '2': 'c' }).get('tags')).toEqual(['a', 'b', 'c']);
+    });
 });
 
 describe(`${Inline.name} > keys (parity)`, () => {

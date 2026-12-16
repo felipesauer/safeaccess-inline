@@ -1,5 +1,6 @@
 import { AbstractAccessor } from '../abstract-accessor.js';
 import { InvalidFormatException } from '../../exceptions/invalid-format-exception.js';
+import { isListIndex } from '../../core/has-key.js';
 
 /**
  * Accessor for INI-formatted strings.
@@ -101,7 +102,8 @@ export class IniAccessor extends AbstractAccessor {
      * Store one value, building a list for `key[]` and a map for `key[name]`.
      *
      * Matches PHP's `parse_ini_string`: `key[]` appends at the next integer
-     * index, and a named or out-of-order index turns a list into a keyed map.
+     * index, an existing index replaces its item, and a named or out-of-order
+     * index turns a list into a keyed map.
      *
      * @param target - Section or root record that receives the value.
      * @param key - Key as written, with an optional `[index]` suffix.
@@ -125,6 +127,12 @@ export class IniAccessor extends AbstractAccessor {
         if (Array.isArray(container)) {
             if (index === '' || index === String(container.length)) {
                 container.push(value);
+                target[base] = container;
+                return;
+            }
+
+            if (isListIndex(index) && Number(index) < container.length) {
+                container[Number(index)] = value;
                 target[base] = container;
                 return;
             }

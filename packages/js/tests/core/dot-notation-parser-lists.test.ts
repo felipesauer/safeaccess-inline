@@ -180,3 +180,44 @@ describe(`${Inline.name} > list writes through accessors`, () => {
         expect(Array.isArray(updated.get('items'))).toBe(true);
     });
 });
+
+describe(`${DotNotationParser.name} > merge into a list`, () => {
+    it('replaces items by index and keeps the list', () => {
+        const result = makeParser().merge({ tags: ['a', 'b', 'c'] }, 'tags', ['m']);
+        expect(result).toEqual({ tags: ['m', 'b', 'c'] });
+        expect(Array.isArray(result['tags'])).toBe(true);
+    });
+
+    it('appends at the next index and keeps the list', () => {
+        const result = makeParser().merge({ tags: ['a', 'b'] }, 'tags', { '2': 'c' });
+        expect(result['tags']).toEqual(['a', 'b', 'c']);
+    });
+
+    it('turns the list into an object when a key skips ahead', () => {
+        const result = makeParser().merge({ tags: ['a'] }, 'tags', { '3': 'd' });
+        expect(result['tags']).toEqual({ '0': 'a', '3': 'd' });
+        expect(Array.isArray(result['tags'])).toBe(false);
+    });
+
+    it('turns the list into an object for a named key and keeps merging', () => {
+        const result = makeParser().merge({ tags: ['a'] }, 'tags', { x: 1, y: 2 });
+        expect(result['tags']).toEqual({ '0': 'a', x: 1, y: 2 });
+    });
+
+    it('deep-merges an object item of a list', () => {
+        const result = makeParser().merge({ l: [{ a: 1 }] }, 'l', { '0': { b: 2 } });
+        expect(result).toEqual({ l: [{ a: 1, b: 2 }] });
+        expect(Array.isArray(result['l'])).toBe(true);
+    });
+
+    it('does not read list properties as items', () => {
+        const result = makeParser().merge({ l: ['a'] }, 'l', { length: { x: 1 } });
+        expect(result['l']).toEqual({ '0': 'a', length: { x: 1 } });
+    });
+
+    it('leaves the original list untouched', () => {
+        const data = { tags: ['a', 'b'] };
+        makeParser().merge(data, 'tags', ['z']);
+        expect(data.tags).toEqual(['a', 'b']);
+    });
+});
