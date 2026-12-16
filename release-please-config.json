@@ -17,6 +17,7 @@
         "packages/php": {
             "release-type": "php",
             "component": "php",
+            "exclude-paths": ["packages/php/tests"],
             "include-component-in-tag": false,
             "initial-version": "0.1.0",
             "changelog-path": "CHANGELOG.md",
@@ -26,6 +27,7 @@
         "packages/js": {
             "release-type": "node",
             "component": "js",
+            "exclude-paths": ["packages/js/tests"],
             "include-component-in-tag": true,
             "initial-version": "0.1.0",
             "changelog-path": "CHANGELOG.md",

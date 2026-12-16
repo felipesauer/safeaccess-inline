@@ -13,7 +13,7 @@
         "object-access",
         "null-safe"
     ],
-    "homepage": "https://github.com/felipesauer/safeaccess-inline",
+    "homepage": "https://felipesauer.github.io/safeaccess-inline/",
     "authors": [
         {
             "name": "Felipe Sauer",
@@ -23,6 +23,7 @@
     ],
     "support": {
         "issues": "https://github.com/felipesauer/safeaccess-inline/issues",
+        "docs": "https://felipesauer.github.io/safeaccess-inline/",
         "source": "https://github.com/felipesauer/safeaccess-inline/tree/main/packages/php"
     },
     "require": {

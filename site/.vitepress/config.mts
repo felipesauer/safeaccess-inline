@@ -12,6 +12,7 @@ export default withMermaid(
         base: '/safeaccess-inline/',
         lang: 'en-US',
         cleanUrls: true,
+        sitemap: { hostname: 'https://felipesauer.github.io/safeaccess-inline/' },
         lastUpdated: true,
         head: [
             ['link', { rel: 'icon', type: 'image/svg+xml', href: '/safeaccess-inline/logo.svg' }],

@@ -4,6 +4,10 @@
     "private": false,
     "description": "Safe nested data access with dot notation - JavaScript/TypeScript",
     "license": "MIT",
+    "homepage": "https://felipesauer.github.io/safeaccess-inline/",
+    "bugs": {
+        "url": "https://github.com/felipesauer/safeaccess-inline/issues"
+    },
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -41,6 +45,9 @@
         "type": "git",
         "url": "https://github.com/felipesauer/safeaccess-inline",
         "directory": "packages/js"
+    },
+    "engines": {
+        "node": ">=22"
     },
     "devDependencies": {
         "@stryker-mutator/core": "^10.1.1",
