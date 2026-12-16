@@ -35,7 +35,10 @@ final class SegmentFilterParser implements FilterEvaluatorInterface
     }
 
     /**
-     * Parse a filter expression into structured conditions and logical operators.
+     * Parse a filter expression into structured terms and logical operators.
+     *
+     * `&&` binds tighter than `||`, parentheses group terms, and a leading `!`
+     * negates a condition or a group.
      *
      * @param string $expression Raw filter string (e.g. "age>18 && active==true").
      *
@@ -45,12 +48,8 @@ final class SegmentFilterParser implements FilterEvaluatorInterface
      */
     public function parse(string $expression): array
     {
-        $conditions = [];
         $parts = $this->splitLogical($expression);
-
-        foreach ($parts['tokens'] as $token) {
-            $conditions[] = $this->parseCondition(trim($token));
-        }
+        $conditions = array_map(fn (string $token): array => $this->parseTerm(trim($token)), $parts['tokens']);
 
         return ['conditions' => $conditions, 'logicals' => $parts['operators']];
     }
@@ -58,10 +57,12 @@ final class SegmentFilterParser implements FilterEvaluatorInterface
     /**
      * Evaluate a parsed filter expression against a data item.
      *
+     * Every term is evaluated, then `&&` chains are combined before `||`.
+     *
      * @param array<string, mixed>                                                   $item Data item to test.
      * @param array{conditions: list<array<string, mixed>>, logicals: list<string>}   $expr Parsed expression.
      *
-     * @return bool True if the item satisfies all conditions.
+     * @return bool True if the item satisfies the expression.
      */
     public function evaluate(array $item, array $expr): bool
     {
@@ -69,71 +70,87 @@ final class SegmentFilterParser implements FilterEvaluatorInterface
             return false;
         }
 
-        /** @var array{field: string, operator: string, value: mixed, func?: string, funcArgs?: list<string>} $condition0 */
-        $condition0 = $expr['conditions'][0];
-        $result = $this->evaluateCondition($item, $condition0);
+        $results = array_map(fn (array $term): bool => $this->evaluateTerm($item, $term), $expr['conditions']);
+        $anyChain = false;
+        $chain = $results[0];
 
-        $logicalCount = count($expr['logicals']);
-        for ($i = 0; $i < $logicalCount; $i++) {
-            /** @var array{field: string, operator: string, value: mixed, func?: string, funcArgs?: list<string>} $conditionNext */
-            $conditionNext = $expr['conditions'][$i + 1];
-            $nextResult = $this->evaluateCondition($item, $conditionNext);
-
-            if ($expr['logicals'][$i] === '&&') {
-                $result = $result && $nextResult;
+        foreach ($expr['logicals'] as $i => $logical) {
+            if ($logical === '&&') {
+                $chain = $chain && $results[$i + 1];
             } else {
-                $result = $result || $nextResult;
+                $anyChain = $anyChain || $chain;
+                $chain = $results[$i + 1];
             }
         }
 
-        return $result;
+        return $anyChain || $chain;
     }
 
     /**
-     * Split expression by logical operators (&& and ||), respecting quotes.
+     * Evaluate one term, applying its negation.
+     *
+     * @param array<string, mixed> $item Data item.
+     * @param array<string, mixed> $term Condition or group.
+     *
+     * @return bool Result of the term.
+     */
+    private function evaluateTerm(array $item, array $term): bool
+    {
+        if (isset($term['group'])) {
+            /** @var array{conditions: list<array<string, mixed>>, logicals: list<string>} $group */
+            $group = $term['group'];
+            $result = $this->evaluate($item, $group);
+        } else {
+            /** @var array{field: string, operator: string, value: mixed, func?: string, funcArgs?: list<string>} $term */
+            $result = $this->evaluateCondition($item, $term);
+        }
+
+        return ($term['negated'] ?? false) === true ? !$result : $result;
+    }
+
+    /**
+     * Split expression by top-level logical operators (&& and ||).
+     *
+     * Operators inside quotes or parentheses are not split points.
      *
      * @param string $expression Raw expression string.
      *
      * @return array{tokens: list<string>, operators: list<string>} Tokens and their joining operators.
+     *
+     * @throws \SafeAccess\Inline\Exceptions\InvalidFormatException When quotes or parentheses are unbalanced.
      */
     private function splitLogical(string $expression): array
     {
         $tokens = [];
         $operators = [];
         $current = '';
-        $inString = false;
+        $depth = 0;
         $stringChar = '';
         $len = strlen($expression);
 
         for ($i = 0; $i < $len; $i++) {
             $ch = $expression[$i];
 
-            if ($inString) {
+            if ($stringChar !== '') {
                 $current .= $ch;
                 if ($ch === $stringChar) {
-                    $inString = false;
+                    $stringChar = '';
                 }
                 continue;
             }
 
             if ($ch === "'" || $ch === '"') {
-                $inString = true;
                 $stringChar = $ch;
-                $current .= $ch;
-                continue;
-            }
-
-            if ($ch === '&' && $i + 1 < $len && $expression[$i + 1] === '&') {
+            } elseif ($ch === '(') {
+                $depth++;
+            } elseif ($ch === ')') {
+                $depth--;
+                if ($depth < 0) {
+                    throw new InvalidFormatException("Unbalanced parentheses in filter: \"{$expression}\"");
+                }
+            } elseif ($depth === 0 && ($ch === '&' || $ch === '|') && ($expression[$i + 1] ?? '') === $ch) {
                 $tokens[] = $current;
-                $operators[] = '&&';
-                $current = '';
-                $i++;
-                continue;
-            }
-
-            if ($ch === '|' && $i + 1 < $len && $expression[$i + 1] === '|') {
-                $tokens[] = $current;
-                $operators[] = '||';
+                $operators[] = $ch . $ch;
                 $current = '';
                 $i++;
                 continue;
@@ -142,8 +159,44 @@ final class SegmentFilterParser implements FilterEvaluatorInterface
             $current .= $ch;
         }
 
+        if ($stringChar !== '') {
+            throw new InvalidFormatException("Unterminated string in filter: \"{$expression}\"");
+        }
+
+        if ($depth !== 0) {
+            throw new InvalidFormatException("Unbalanced parentheses in filter: \"{$expression}\"");
+        }
+
         $tokens[] = $current;
         return ['tokens' => $tokens, 'operators' => $operators];
+    }
+
+    /**
+     * Parse one term: a negation, a parenthesised group or a condition.
+     *
+     * A group's inner text is parsed as a full expression, so text after the
+     * closing parenthesis leaves the inner text unbalanced and is rejected there.
+     *
+     * @param string $token Trimmed term text.
+     *
+     * @return array<string, mixed> Parsed term.
+     *
+     * @throws \SafeAccess\Inline\Exceptions\InvalidFormatException When the term syntax is invalid.
+     */
+    private function parseTerm(string $token): array
+    {
+        if (str_starts_with($token, '!')) {
+            $inner = $this->parseTerm(trim(substr($token, 1)));
+            $inner['negated'] = ($inner['negated'] ?? false) !== true;
+
+            return $inner;
+        }
+
+        if (str_starts_with($token, '(')) {
+            return ['group' => $this->parse(substr($token, 1, -1))];
+        }
+
+        return $this->parseCondition($token);
     }
 
     /**
@@ -157,8 +210,6 @@ final class SegmentFilterParser implements FilterEvaluatorInterface
      */
     private function parseCondition(string $token): array
     {
-        $operators = ['>=', '<=', '!=', '==', '>', '<'];
-
         if (preg_match('/^(\w+)\(([^)]*)\)\s*(>=|<=|!=|==|>|<)\s*(.+)$/', $token, $funcMatch)) {
             $func = $funcMatch[1];
             $argsRaw = $funcMatch[2];
@@ -189,21 +240,64 @@ final class SegmentFilterParser implements FilterEvaluatorInterface
             ];
         }
 
-        foreach ($operators as $op) {
-            $pos = strpos($token, $op);
-            if ($pos !== false) {
-                $field = trim(substr($token, 0, $pos));
-                $rawValue = trim(substr($token, $pos + strlen($op)));
+        $found = $this->findOperator($token);
+        if ($found !== null) {
+            $field = trim(substr($token, 0, $found['pos']));
+            $rawValue = trim(substr($token, $found['pos'] + strlen($found['op'])));
 
+            if ($this->isValidField($field) && $rawValue !== '') {
                 return [
                     'field'    => $field,
-                    'operator' => $op,
+                    'operator' => $found['op'],
                     'value'    => $this->parseValue($rawValue),
                 ];
             }
         }
 
         throw new InvalidFormatException("Invalid filter condition: \"{$token}\"");
+    }
+
+    /**
+     * Find the first comparison operator in a condition.
+     *
+     * A quote before the operator would belong to the field, which
+     * {@see isValidField()} rejects, so quotes need no special handling here.
+     *
+     * @param string $token Condition text.
+     *
+     * @return array{op: string, pos: int}|null Operator and its position, or null when there is none.
+     */
+    private function findOperator(string $token): ?array
+    {
+        if (preg_match('/(>=|<=|!=|==|>|<)/', $token, $match, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
+
+        return ['op' => $match[1][0], 'pos' => $match[1][1]];
+    }
+
+    /**
+     * Check that the left side of a comparison is a field path or arithmetic.
+     *
+     * @param string $field Trimmed left side.
+     *
+     * @return bool True when the field can be resolved.
+     */
+    private function isValidField(string $field): bool
+    {
+        return preg_match('/^[^\s\'"()!=<>&|]+$/', $field) === 1 || $this->isArithmetic($field);
+    }
+
+    /**
+     * Check whether a field is a two-operand arithmetic expression.
+     *
+     * @param string $field Trimmed left side.
+     *
+     * @return bool True for expressions such as "@.price * @.qty".
+     */
+    private function isArithmetic(string $field): bool
+    {
+        return preg_match('/^[@\w.]+\s*[+\-*\/]\s*[@\w.]+$/', $field) === 1;
     }
 
     /**
@@ -298,7 +392,7 @@ final class SegmentFilterParser implements FilterEvaluatorInterface
         $fieldValue = match (true) {
             isset($condition['func']) => $this->evaluateFunction($item, $condition['func'], $condition['funcArgs'] ?? []),
             preg_match('/[@\w.]+\s*[+\-*\/]\s*[@\w.]+/', $condition['field']) === 1 => $this->resolveArithmetic($item, $condition['field']),
-            default => $this->resolveField($item, $condition['field']),
+            default => $this->resolveFilterArg($item, $condition['field']),
         };
 
         $expected = $condition['value'];

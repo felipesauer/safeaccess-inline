@@ -256,6 +256,7 @@ $data->get('[?age>18]');                          // Alice and Carol
 
 // Logical: && and ||
 $data->get('[?age>18 && role==\'admin\']');       // Alice and Carol
+$data->get('[?(role==\'admin\' || age<18) && !name==\'Carol\']'); // Alice and Bob
 
 // Built-in functions: starts_with, contains, values
 $data->get('[?starts_with(@.name, \'A\')]');      // Alice
@@ -279,6 +280,7 @@ data.get('[?age>18]'); // Alice and Carol
 
 // Logical: && and ||
 data.get('[?age>18 && role=="admin"]'); // Alice and Carol
+data.get('[?(role=="admin" || age<18) && !name=="Carol"]'); // Alice and Bob
 
 // Built-in functions: starts_with, contains, values
 data.get('[?starts_with(@.name, "A")]'); // Alice
@@ -288,6 +290,8 @@ data.get('[?contains(@.name, "ob")]'); // Bob
 const orders = Inline.fromJson('[{"price": 10, "qty": 5}, {"price": 3, "qty": 2}]');
 orders.get('[?@.price * @.qty > 20]'); // first order only
 ```
+
+`&&` binds tighter than `||`, parentheses group conditions, and `!` negates a condition, a group or a function call. Fields can be written as `age` or `@.age`. A malformed filter, such as `[?foo bar > 1]`, an unclosed string or unbalanced parentheses, throws `InvalidFormatException` instead of matching nothing.
 
 ## Supported formats
 

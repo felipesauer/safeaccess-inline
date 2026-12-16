@@ -1,6 +1,6 @@
 import type { FilterEvaluatorInterface } from '../contracts/filter-evaluator-interface.js';
 import type { SecurityGuardInterface } from '../contracts/security-guard-interface.js';
-import type { FilterCondition, FilterExpression } from './segment-type.js';
+import type { FilterCondition, FilterExpression, FilterTerm } from './segment-type.js';
 import { InvalidFormatException } from '../exceptions/invalid-format-exception.js';
 import { hasKey } from '../core/has-key.js';
 
@@ -27,20 +27,19 @@ export class SegmentFilterParser implements FilterEvaluatorInterface {
     constructor(private readonly guard: SecurityGuardInterface) {}
 
     /**
-     * Parse a filter expression into structured conditions and logical operators.
+     * Parse a filter expression into structured terms and logical operators.
+     *
+     * `&&` binds tighter than `||`, parentheses group terms, and a leading `!`
+     * negates a condition or a group.
      *
      * @param expression - Raw filter string (e.g. "age>18 && active==true").
-     * @returns Parsed structure with conditions and logical operators.
+     * @returns Parsed structure with terms and logical operators.
      *
      * @throws {InvalidFormatException} When the expression syntax is invalid.
      */
     parse(expression: string): FilterExpression {
-        const conditions: FilterCondition[] = [];
         const parts = this.splitLogical(expression);
-
-        for (const token of parts.tokens) {
-            conditions.push(this.parseCondition(token.trim()));
-        }
+        const conditions = parts.tokens.map((token) => this.parseTerm(token.trim()));
 
         return { conditions, logicals: parts.operators };
     }
@@ -48,72 +47,89 @@ export class SegmentFilterParser implements FilterEvaluatorInterface {
     /**
      * Evaluate a parsed filter expression against a data item.
      *
+     * Every term is evaluated, then `&&` chains are combined before `||`.
+     *
      * @param item - Data item to test.
      * @param expr - Parsed expression.
-     * @returns True if the item satisfies all conditions.
+     * @returns True if the item satisfies the expression.
      */
     evaluate(item: Record<string, unknown>, expr: FilterExpression): boolean {
         if (expr.conditions.length === 0) {
             return false;
         }
 
-        let result = this.evaluateCondition(item, expr.conditions[0]);
+        const results = expr.conditions.map((term) => this.evaluateTerm(item, term));
+        let anyChain = false;
+        let chain = results[0];
 
         for (let i = 0; i < expr.logicals.length; i++) {
-            const nextResult = this.evaluateCondition(item, expr.conditions[i + 1]);
-
             if (expr.logicals[i] === '&&') {
-                result = result && nextResult;
+                chain = chain && results[i + 1];
             } else {
-                result = result || nextResult;
+                anyChain = anyChain || chain;
+                chain = results[i + 1];
             }
         }
 
-        return result;
+        return anyChain || chain;
     }
 
     /**
-     * Split expression by logical operators (&& and ||), respecting quotes.
+     * Evaluate one term, applying its negation.
+     *
+     * @param item - Data item.
+     * @param term - Condition or group.
+     * @returns Result of the term.
+     */
+    private evaluateTerm(item: Record<string, unknown>, term: FilterTerm): boolean {
+        const result =
+            'group' in term ? this.evaluate(item, term.group) : this.evaluateCondition(item, term);
+
+        return term.negated === true ? !result : result;
+    }
+
+    /**
+     * Split expression by top-level logical operators (&& and ||).
+     *
+     * Operators inside quotes or parentheses are not split points.
      *
      * @param expression - Raw expression string.
      * @returns Tokens and their joining operators.
+     *
+     * @throws {InvalidFormatException} When quotes or parentheses are unbalanced.
      */
     private splitLogical(expression: string): { tokens: string[]; operators: string[] } {
         const tokens: string[] = [];
         const operators: string[] = [];
         let current = '';
-        let inString = false;
+        let depth = 0;
         let stringChar = '';
 
         for (let i = 0; i < expression.length; i++) {
             const ch = expression[i];
 
-            if (inString) {
+            if (stringChar !== '') {
                 current += ch;
                 if (ch === stringChar) {
-                    inString = false;
+                    stringChar = '';
                 }
                 continue;
             }
 
             if (ch === "'" || ch === '"') {
-                inString = true;
                 stringChar = ch;
-                current += ch;
-                continue;
-            }
-
-            if (ch === '&' && expression[i + 1] === '&') {
+            } else if (ch === '(') {
+                depth++;
+            } else if (ch === ')') {
+                depth--;
+                if (depth < 0) {
+                    throw new InvalidFormatException(
+                        `Unbalanced parentheses in filter: "${expression}"`,
+                    );
+                }
+            } else if (depth === 0 && (ch === '&' || ch === '|') && expression[i + 1] === ch) {
                 tokens.push(current);
-                operators.push('&&');
-                current = '';
-                i++;
-                continue;
-            }
-
-            if (ch === '|' && expression[i + 1] === '|') {
-                tokens.push(current);
-                operators.push('||');
+                operators.push(ch + ch);
                 current = '';
                 i++;
                 continue;
@@ -122,8 +138,40 @@ export class SegmentFilterParser implements FilterEvaluatorInterface {
             current += ch;
         }
 
+        if (stringChar !== '') {
+            throw new InvalidFormatException(`Unterminated string in filter: "${expression}"`);
+        }
+
+        if (depth !== 0) {
+            throw new InvalidFormatException(`Unbalanced parentheses in filter: "${expression}"`);
+        }
+
         tokens.push(current);
         return { tokens, operators };
+    }
+
+    /**
+     * Parse one term: a negation, a parenthesised group or a condition.
+     *
+     * A group's inner text is parsed as a full expression, so text after the
+     * closing parenthesis leaves the inner text unbalanced and is rejected there.
+     *
+     * @param token - Trimmed term text.
+     * @returns Parsed term.
+     *
+     * @throws {InvalidFormatException} When the term syntax is invalid.
+     */
+    private parseTerm(token: string): FilterTerm {
+        if (token.startsWith('!')) {
+            const inner = this.parseTerm(token.substring(1).trim());
+            return { ...inner, negated: inner.negated !== true };
+        }
+
+        if (token.startsWith('(')) {
+            return { group: this.parse(token.substring(1, token.length - 1)) };
+        }
+
+        return this.parseCondition(token);
     }
 
     /**
@@ -135,8 +183,6 @@ export class SegmentFilterParser implements FilterEvaluatorInterface {
      * @throws {InvalidFormatException} When the condition syntax is invalid.
      */
     private parseCondition(token: string): FilterCondition {
-        const operators = ['>=', '<=', '!=', '==', '>', '<'];
-
         const funcCompareMatch = token.match(/^(\w+)\(([^)]*)\)\s*(>=|<=|!=|==|>|<)\s*(.+)$/);
         if (funcCompareMatch) {
             const func = funcCompareMatch[1];
@@ -169,21 +215,56 @@ export class SegmentFilterParser implements FilterEvaluatorInterface {
             };
         }
 
-        for (const op of operators) {
-            const pos = token.indexOf(op);
-            if (pos !== -1) {
-                const field = token.substring(0, pos).trim();
-                const rawValue = token.substring(pos + op.length).trim();
+        const found = this.findOperator(token);
+        if (found !== null) {
+            const field = token.substring(0, found.pos).trim();
+            const rawValue = token.substring(found.pos + found.op.length).trim();
 
+            if (this.isValidField(field) && rawValue !== '') {
                 return {
                     field,
-                    operator: op,
+                    operator: found.op,
                     value: this.parseValue(rawValue),
                 };
             }
         }
 
         throw new InvalidFormatException(`Invalid filter condition: "${token}"`);
+    }
+
+    /**
+     * Find the first comparison operator in a condition.
+     *
+     * A quote before the operator would belong to the field, which
+     * {@link isValidField} rejects, so quotes need no special handling here.
+     *
+     * @param token - Condition text.
+     * @returns Operator and its position, or null when there is none.
+     */
+    private findOperator(token: string): { op: string; pos: number } | null {
+        const match = /(>=|<=|!=|==|>|<)/.exec(token);
+
+        return match === null ? null : { op: match[1], pos: match.index };
+    }
+
+    /**
+     * Check that the left side of a comparison is a field path or arithmetic.
+     *
+     * @param field - Trimmed left side.
+     * @returns True when the field can be resolved.
+     */
+    private isValidField(field: string): boolean {
+        return /^[^\s'"()!=<>&|]+$/.test(field) || this.isArithmetic(field);
+    }
+
+    /**
+     * Check whether a field is a two-operand arithmetic expression.
+     *
+     * @param field - Trimmed left side.
+     * @returns True for expressions such as "@.price * @.qty".
+     */
+    private isArithmetic(field: string): boolean {
+        return /^[@\w.]+\s*[+\-*/]\s*[@\w.]+$/.test(field);
     }
 
     /**
@@ -264,7 +345,7 @@ export class SegmentFilterParser implements FilterEvaluatorInterface {
         } else if (/[@\w.]+\s*[+\-*/]\s*[@\w.]+/.test(condition.field)) {
             fieldValue = this.resolveArithmetic(item, condition.field);
         } else {
-            fieldValue = this.resolveField(item, condition.field);
+            fieldValue = this.resolveFilterArg(item, condition.field);
         }
 
         const expected = condition.value;
