@@ -201,10 +201,10 @@ describe(`${DotNotationParser.name} > writeAt child handling`, () => {
         expect(result).toEqual({ a: { b: 1 } });
     });
 
-    it('creates nested object when child is an array', () => {
+    it('turns a list child into a keyed object when a named key is set (PHP parity)', () => {
         const parser = makeParser();
         const result = parser.setAt({ a: [1, 2] }, ['a', 'b'], 1);
-        expect(result).toEqual({ a: { b: 1 } });
+        expect(result).toEqual({ a: { '0': 1, '1': 2, b: 1 } });
     });
 
     it('preserves existing nested object when overwriting a key', () => {
