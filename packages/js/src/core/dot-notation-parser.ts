@@ -535,11 +535,15 @@ export class DotNotationParser implements ValidatableParserInterface {
     ): Record<string, unknown> {
         this.securityParser.assertMaxResolveDepth(depth);
 
-        const result: Record<string, unknown> = { ...target };
+        // A list target stays a list where PHP's array would: see assign().
+        let result: Record<string, unknown> = Array.isArray(target)
+            ? ([...target] as unknown as Record<string, unknown>)
+            : { ...target };
 
         for (const [key, sourceVal] of Object.entries(source)) {
             this.securityGuard.assertSafeKey(key);
-            const targetVal = result[key];
+            const targetVal = hasKey(result, key) ? result[key] : undefined;
+            let merged: unknown = sourceVal;
 
             if (
                 /* Stryker disable next-line ConditionalExpression,LogicalOperator -- equivalent: null checks on objects that are already typed as unknown; isArray guards ensure correct behavior */
@@ -553,13 +557,17 @@ export class DotNotationParser implements ValidatableParserInterface {
                 targetVal !== null &&
                 !Array.isArray(targetVal)
             ) {
-                result[key] = this.deepMerge(
+                merged = this.deepMerge(
                     targetVal as Record<string, unknown>,
                     sourceVal as Record<string, unknown>,
                     depth + 1,
                 );
+            }
+
+            if (Array.isArray(result)) {
+                result = this.assign(result, key, merged);
             } else {
-                result[key] = sourceVal;
+                result[key] = merged;
             }
         }
 
