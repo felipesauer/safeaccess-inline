@@ -62,20 +62,36 @@ export class EnvAccessor extends AbstractAccessor {
                 continue;
             }
 
-            const key = line.slice(0, eqPos).trim();
-            let value = line.slice(eqPos + 1).trim();
+            const key = line
+                .slice(0, eqPos)
+                .trim()
+                .replace(/^export\s+/, '');
 
-            // Strip surrounding quotes
-            if (
-                (value.startsWith('"') && value.endsWith('"')) ||
-                (value.startsWith("'") && value.endsWith("'"))
-            ) {
-                value = value.slice(1, -1);
-            }
-
-            result[key] = value;
+            result[key] = this.parseValue(line.slice(eqPos + 1).trim());
         }
 
         return result;
+    }
+
+    /**
+     * Read one value: unquote a quoted value, or drop an inline comment.
+     *
+     * A quoted value ends at its closing quote, so `"a # b" # note` gives `a # b`.
+     * An unquoted value ends before a `#` that follows whitespace, so
+     * `1 # note` gives `1` while `#fff` and `a#b` are kept.
+     *
+     * @param value - Trimmed text after the first `=`.
+     * @returns Parsed value.
+     */
+    private parseValue(value: string): string {
+        const quote = value[0];
+        if (quote === '"' || quote === "'") {
+            const end = value.indexOf(quote, 1);
+            if (end !== -1) {
+                return value.slice(1, end);
+            }
+        }
+
+        return value.replace(/\s+#.*/, '');
     }
 }

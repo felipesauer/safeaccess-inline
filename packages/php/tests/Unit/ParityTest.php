@@ -537,3 +537,25 @@ describe(Inline::class . ' > getRaw (parity)', function (): void {
         expect($accessor->getRaw())->toBe($raw);
     });
 });
+
+describe(Inline::class . ' > ENV values (parity)', function (): void {
+    it('reads export lines, inline comments and quoted hashes the same way', function (): void {
+        $accessor = Inline::fromEnv(implode("\n", [
+            'export API_URL=https://example.test',
+            'PORT=8080 # web port',
+            'COLOR=#fff',
+            'TAG=a#b',
+            'MSG="a # b" # note',
+            'BROKEN="abc',
+        ]));
+
+        expect($accessor->all())->toBe([
+            'API_URL' => 'https://example.test',
+            'PORT' => '8080',
+            'COLOR' => '#fff',
+            'TAG' => 'a#b',
+            'MSG' => 'a # b',
+            'BROKEN' => '"abc',
+        ]);
+    });
+});
