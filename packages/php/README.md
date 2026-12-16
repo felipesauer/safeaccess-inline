@@ -250,6 +250,8 @@ $accessor->get('database.host'); // 'localhost'
 $accessor = Inline::fromXml(simplexml_load_string($xml));
 ```
 
+Both packages give the same shape, the one PHP's SimpleXML gives as JSON. Entities and CDATA are decoded to plain text, repeated elements become a list, and attributes sit under `@attributes`, so `<db driver="pg"><host>h</host></db>` gives `db.@attributes.driver` as `pg`. An element that has text and attributes gives its text only.
+
 </details>
 
 <details>

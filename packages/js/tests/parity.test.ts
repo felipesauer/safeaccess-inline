@@ -400,6 +400,25 @@ describe(`${Inline.name} > PathQuery > multi-key and multi-index (parity)`, () =
     });
 });
 
+describe(`${Inline.name} > XML entities, CDATA and attributes (parity)`, () => {
+    it('reads entities, CDATA and attributes the same way', () => {
+        const accessor = Inline.fromXml(
+            '<config id="7"><name>a &amp; b</name><code><![CDATA[<b>hi</b>]]></code>' +
+                '<db driver="pg"><host>localhost</host></db><flag enabled="true"/>' +
+                '<tag>x</tag><tag>y</tag></config>',
+        );
+        expect(accessor.all()).toEqual({
+            '@attributes': { id: '7' },
+            name: 'a & b',
+            code: '<b>hi</b>',
+            db: { '@attributes': { driver: 'pg' }, host: 'localhost' },
+            flag: { '@attributes': { enabled: 'true' } },
+            tag: ['x', 'y'],
+        });
+        expect(accessor.get('db.@attributes.driver')).toBe('pg');
+    });
+});
+
 describe(`${Inline.name} > PathQuery > slice (parity)`, () => {
     it('slices an array [1:3]', () => {
         const accessor = Inline.fromArray({ items: [10, 20, 30, 40, 50] });

@@ -72,44 +72,52 @@ export class XmlParser {
         }
 
         const result: Record<string, unknown> = {};
-
-        for (const attr of Array.from(element.attributes)) {
-            if (attr !== undefined) {
-                result[`@${attr.name}`] = attr.value;
-            }
+        const attributes = Object.fromEntries(
+            Array.from(element.attributes)
+                .filter((attr): attr is Attr => attr !== undefined && isPlainAttribute(attr.name))
+                .map((attr) => [attr.name, attr.value]),
+        );
+        if (Object.keys(attributes).length > 0) {
+            result['@attributes'] = attributes;
         }
 
+        let text = '';
+        let hasElements = false;
         for (const child of Array.from(element.childNodes)) {
             if (child === undefined) continue;
 
-            if (child.nodeType === 3) {
-                const text = child.textContent?.trim() ?? '';
-                if (text !== '') {
-                    result['#text'] = text;
-                }
+            if (child.nodeType === 3 || child.nodeType === 4) {
+                text += child.textContent ?? '';
             } else if (child.nodeType === 1) {
+                hasElements = true;
                 const childEl = child as Element;
-                const name = childEl.nodeName;
-                const childData = this.elementToRecord(childEl, depth + 1);
-
-                if (Object.prototype.hasOwnProperty.call(result, name)) {
-                    const existing = result[name];
-                    if (Array.isArray(existing)) {
-                        existing.push(childData);
-                    } else {
-                        result[name] = [existing, childData];
-                    }
-                } else {
-                    result[name] = childData;
-                }
+                this.addChild(result, childEl.nodeName, this.elementValue(childEl, depth + 1));
             }
+        }
+
+        const trimmed = text.trim();
+        if (!hasElements && trimmed !== '') {
+            result['#text'] = trimmed;
         }
 
         return result;
     }
 
+    /**
+     * Value of a child element in the same shape as PHP's SimpleXML JSON:
+     * its text when it has text, `''` when it is empty, otherwise its record.
+     */
+    private elementValue(element: Element, depth: number): unknown {
+        const record = this.elementToRecord(element, depth);
+        if ('#text' in record) {
+            return record['#text'];
+        }
+
+        return Object.keys(record).length === 0 ? '' : record;
+    }
+
     private parseXmlManual(xml: string): Record<string, unknown> {
-        const stripped = xml.replace(/<\?xml[^?]*\?>/i, '').trim();
+        const stripped = normalizeMarkup(xml.replace(/<\?xml[^?]*\?>/i, '')).trim();
 
         // Bound parser complexity before the linear inner-content scan: count opening
         // tags as a document-complexity proxy. This is a defence-in-depth limit -
@@ -151,13 +159,15 @@ export class XmlParser {
             throw new InvalidFormatException('XmlAccessor failed to parse XML string.');
         }
 
+        const rootAttributes = parseAttributes(doc.slice(nameEnd, openGt));
+
         // Self-closing element: opening tag body ends with '/'.
         if (doc.slice(nameEnd, openGt).trimEnd().endsWith('/')) {
             // Self-closing tag must occupy the whole document.
             if (openGt !== doc.length - 1) {
                 throw new InvalidFormatException('XmlAccessor failed to parse XML string.');
             }
-            return {};
+            return withAttributes(rootAttributes, {});
         }
 
         // The trimmed document must end with '>'.
@@ -192,7 +202,7 @@ export class XmlParser {
         }
 
         const innerContent = doc.slice(openGt + 1, closeTagStart);
-        return this.parseXmlChildren(innerContent, 0);
+        return withAttributes(rootAttributes, this.parseXmlChildren(innerContent, 0));
     }
 
     private parseXmlChildren(content: string, depth: number): Record<string, unknown> {
@@ -237,9 +247,14 @@ export class XmlParser {
             if (gt === -1) break;
 
             // Self-closing tag e.g. <tag/> or <tag attr="v"/>
+            const attributes = parseAttributes(content.slice(nameEnd, gt));
             if (content.slice(nameEnd, gt).trimEnd().endsWith('/')) {
                 hasElements = true;
-                this.addChild(result, tagName, '');
+                this.addChild(
+                    result,
+                    tagName,
+                    attributes === null ? '' : withAttributes(attributes, {}),
+                );
                 i = gt + 1;
                 continue;
             }
@@ -320,9 +335,13 @@ export class XmlParser {
                 value =
                     Object.keys(childResult).length === 1 && '#text' in childResult
                         ? childResult['#text']
-                        : childResult;
+                        : withAttributes(attributes, childResult);
             } else {
-                value = trimmedInner;
+                value = decodeEntities(trimmedInner);
+            }
+
+            if (value === '' && attributes !== null) {
+                value = withAttributes(attributes, {});
             }
 
             hasElements = true;
@@ -333,7 +352,7 @@ export class XmlParser {
         if (!hasElements) {
             const text = content.trim();
             if (text !== '') {
-                result['#text'] = text;
+                result['#text'] = decodeEntities(text);
             }
         }
 
@@ -352,4 +371,105 @@ export class XmlParser {
             result[tagName] = value;
         }
     }
+}
+
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+    lt: '<',
+    gt: '>',
+    amp: '&',
+    quot: '"',
+    apos: "'",
+};
+
+/**
+ * Decode the five predefined XML entities and numeric character references.
+ *
+ * A single pass, so `&amp;lt;` gives `&lt;`. A reference past U+10FFFF is kept
+ * as written.
+ *
+ * @internal
+ */
+export function decodeEntities(text: string): string {
+    return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|lt|gt|amp|quot|apos);/g, (match, ref: string) => {
+        if (!ref.startsWith('#')) {
+            return NAMED_ENTITIES[ref] as string;
+        }
+
+        const code = ref[1] === 'x' ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+
+        return code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    });
+}
+
+/**
+ * Drop comments and turn CDATA sections into escaped text, in one linear scan,
+ * so that neither can be mistaken for elements.
+ *
+ * @internal
+ */
+export function normalizeMarkup(xml: string): string {
+    let out = '';
+    let i = 0;
+
+    for (;;) {
+        const lt = xml.indexOf('<!', i);
+        if (lt === -1) {
+            return out + xml.slice(i);
+        }
+
+        out += xml.slice(i, lt);
+
+        if (xml.startsWith('<![CDATA[', lt)) {
+            const end = xml.indexOf(']]>', lt + 9);
+            if (end === -1) {
+                return out + xml.slice(lt);
+            }
+            out += xml
+                .slice(lt + 9, end)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+            i = end + 3;
+        } else if (xml.startsWith('<!--', lt)) {
+            const end = xml.indexOf('-->', lt + 4);
+            if (end === -1) {
+                return out + xml.slice(lt);
+            }
+            i = end + 3;
+        } else {
+            out += '<!';
+            i = lt + 2;
+        }
+    }
+}
+
+/**
+ * Read the attributes of an opening tag, leaving out namespace declarations
+ * and prefixed attributes as PHP's SimpleXML does.
+ *
+ * @param tagBody - Text between the tag name and the closing `>`.
+ * @returns The attributes, or `null` when there are none.
+ * @internal
+ */
+export function parseAttributes(tagBody: string): Record<string, string> | null {
+    const entries: Array<[string, string]> = [];
+    for (const m of tagBody.matchAll(/([^\s=/]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+        const name = m[1] as string;
+        if (isPlainAttribute(name)) {
+            entries.push([name, decodeEntities(m[2] ?? (m[3] as string))]);
+        }
+    }
+
+    return entries.length === 0 ? null : Object.fromEntries(entries);
+}
+
+function isPlainAttribute(name: string): boolean {
+    return name !== 'xmlns' && !name.includes(':');
+}
+
+function withAttributes(
+    attributes: Record<string, string> | null,
+    record: Record<string, unknown>,
+): Record<string, unknown> {
+    return attributes === null ? record : { '@attributes': attributes, ...record };
 }

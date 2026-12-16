@@ -312,6 +312,26 @@ describe(Inline::class . ' > PathQuery > multi-key and multi-index (parity)', fu
     });
 });
 
+describe(Inline::class . ' > XML entities, CDATA and attributes (parity)', function (): void {
+    it('reads entities, CDATA and attributes the same way', function (): void {
+        $accessor = Inline::fromXml(
+            '<config id="7"><name>a &amp; b</name><code><![CDATA[<b>hi</b>]]></code>'
+            . '<db driver="pg"><host>localhost</host></db><flag enabled="true"/>'
+            . '<tag>x</tag><tag>y</tag></config>'
+        );
+
+        expect($accessor->all())->toBe([
+            '@attributes' => ['id' => '7'],
+            'name' => 'a & b',
+            'code' => '<b>hi</b>',
+            'db' => ['@attributes' => ['driver' => 'pg'], 'host' => 'localhost'],
+            'flag' => ['@attributes' => ['enabled' => 'true']],
+            'tag' => ['x', 'y'],
+        ]);
+        expect($accessor->get('db.@attributes.driver'))->toBe('pg');
+    });
+});
+
 describe(Inline::class . ' > PathQuery > slice (parity)', function (): void {
     beforeEach(function (): void {
         $this->inline = new Inline();
