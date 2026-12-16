@@ -488,6 +488,45 @@ describe(Inline::class . ' > getMany (parity)', function (): void {
     });
 });
 
+describe(Inline::class . ' > INI arrays and comments (parity)', function (): void {
+    it('reads lists, maps, inline comments and quoted values the same way', function (): void {
+        $accessor = Inline::fromIni(implode("\n", [
+            'hosts[]=a',
+            'hosts[]=b',
+            'port=5432 ; default',
+            'v="a;b" ; note',
+            'b="true"',
+            'z=',
+            '[db]',
+            'replicas[]=r1',
+            'replicas[]=r2',
+            'opt[host]=localhost',
+            'opt[port]=5432',
+        ]));
+
+        expect($accessor->all())->toBe([
+            'hosts' => ['a', 'b'],
+            'port' => 5432,
+            'v' => 'a;b',
+            'b' => 'true',
+            'z' => '',
+            'db' => ['replicas' => ['r1', 'r2'], 'opt' => ['host' => 'localhost', 'port' => 5432]],
+        ]);
+    });
+
+    it('turns lists into keyed maps the same way', function (): void {
+        $accessor = Inline::fromIni(implode("\n", [
+            'a=null', 'a[]=1', 'm[k]=v', 'm[10]=a', 'm[]=b', 'l[]=a', 'l[5]=b', 'l[]=c',
+        ]));
+
+        expect($accessor->all())->toBe([
+            'a' => [1],
+            'm' => ['k' => 'v', 10 => 'a', 11 => 'b'],
+            'l' => [0 => 'a', 5 => 'b', 6 => 'c'],
+        ]);
+    });
+});
+
 describe(Inline::class . ' > keys (parity)', function (): void {
     it('returns string keys for object-keyed data', function (): void {
         $accessor = Inline::fromJson('{"name":"Alice","age":30}');
@@ -538,41 +577,53 @@ describe(Inline::class . ' > getRaw (parity)', function (): void {
     });
 });
 
-describe(Inline::class . ' > INI arrays and comments (parity)', function (): void {
-    it('reads lists, maps, inline comments and quoted values the same way', function (): void {
-        $accessor = Inline::fromIni(implode("\n", [
-            'hosts[]=a',
-            'hosts[]=b',
-            'port=5432 ; default',
-            'v="a;b" ; note',
-            'b="true"',
-            'z=',
-            '[db]',
-            'replicas[]=r1',
-            'replicas[]=r2',
-            'opt[host]=localhost',
-            'opt[port]=5432',
-        ]));
+describe(Inline::class . ' > writes on lists (parity)', function (): void {
+    $json = static fn (object $accessor): string => (string) json_encode($accessor->all());
 
-        expect($accessor->all())->toBe([
-            'hosts' => ['a', 'b'],
-            'port' => 5432,
-            'v' => 'a;b',
-            'b' => 'true',
-            'z' => '',
-            'db' => ['replicas' => ['r1', 'r2'], 'opt' => ['host' => 'localhost', 'port' => 5432]],
-        ]);
+    it('replaces an existing index and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2,3]}')->set('l.1', 9)))->toBe('{"l":[1,9,3]}');
     });
 
-    it('turns lists into keyed maps the same way', function (): void {
-        $accessor = Inline::fromIni(implode("\n", [
-            'a=null', 'a[]=1', 'm[k]=v', 'm[10]=a', 'm[]=b', 'l[]=a', 'l[5]=b', 'l[]=c',
-        ]));
+    it('appends at the next index and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2]}')->set('l.2', 3)))->toBe('{"l":[1,2,3]}');
+    });
 
-        expect($accessor->all())->toBe([
-            'a' => [1],
-            'm' => ['k' => 'v', 10 => 'a', 11 => 'b'],
-            'l' => [0 => 'a', 5 => 'b', 6 => 'c'],
-        ]);
+    it('turns the list into keyed data when the index leaves a gap', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2]}')->set('l.5', 3)))
+            ->toBe('{"l":{"0":1,"1":2,"5":3}}');
+    });
+
+    it('turns the list into keyed data when a named key is set', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2]}')->set('l.x', 3)))
+            ->toBe('{"l":{"0":1,"1":2,"x":3}}');
+    });
+
+    it('sets a field inside a list item and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[{"a":1},{"a":2}]}')->set('l.0.a', 9)))
+            ->toBe('{"l":[{"a":9},{"a":2}]}');
+    });
+
+    it('keeps the list when the last index is removed', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2,3]}')->remove('l.2')))->toBe('{"l":[1,2]}');
+    });
+
+    it('turns the list into keyed data when an inner index is removed', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[1,2,3]}')->remove('l.0')))->toBe('{"l":{"1":2,"2":3}}');
+    });
+
+    it('removes a field inside a list item and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[{"a":1,"b":2}]}')->remove('l.0.a')))
+            ->toBe('{"l":[{"b":2}]}');
+    });
+
+    it('merges into a list item and keeps the list', function () use ($json): void {
+        expect($json(Inline::fromJson('{"l":[{"a":1},{"a":2}]}')->merge('l.0', ['b' => 2])))
+            ->toBe('{"l":[{"a":1,"b":2},{"a":2}]}');
+    });
+
+    it('does not expose list properties as keys', function (): void {
+        $accessor = Inline::fromJson('{"l":[1,2]}');
+        expect($accessor->get('l.length'))->toBeNull();
+        expect($accessor->has('l.length'))->toBeFalse();
     });
 });

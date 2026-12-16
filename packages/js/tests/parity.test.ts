@@ -209,6 +209,47 @@ describe(`${Inline.name} > withStrictMode + make (parity)`, () => {
     });
 });
 
+describe(`${Inline.name} > INI arrays and comments (parity)`, () => {
+    it('reads lists, maps, inline comments and quoted values the same way', () => {
+        const accessor = Inline.fromIni(
+            [
+                'hosts[]=a',
+                'hosts[]=b',
+                'port=5432 ; default',
+                'v="a;b" ; note',
+                'b="true"',
+                'z=',
+                '[db]',
+                'replicas[]=r1',
+                'replicas[]=r2',
+                'opt[host]=localhost',
+                'opt[port]=5432',
+            ].join('\n'),
+        );
+        expect(accessor.all()).toEqual({
+            hosts: ['a', 'b'],
+            port: 5432,
+            v: 'a;b',
+            b: 'true',
+            z: '',
+            db: { replicas: ['r1', 'r2'], opt: { host: 'localhost', port: 5432 } },
+        });
+    });
+
+    it('turns lists into keyed maps the same way', () => {
+        const accessor = Inline.fromIni(
+            ['a=null', 'a[]=1', 'm[k]=v', 'm[10]=a', 'm[]=b', 'l[]=a', 'l[5]=b', 'l[]=c'].join(
+                '\n',
+            ),
+        );
+        expect(accessor.all()).toEqual({
+            a: [1],
+            m: { k: 'v', '10': 'a', '11': 'b' },
+            l: { '0': 'a', '5': 'b', '6': 'c' },
+        });
+    });
+});
+
 describe(`${Inline.name} > keys (parity)`, () => {
     it('returns string keys for object-keyed data (JS and PHP both return string[])', () => {
         const accessor = Inline.fromJson('{"name":"Alice","age":30}');
@@ -435,43 +476,58 @@ describe(`${Inline.name} > PathQuery > combined queries (parity)`, () => {
     });
 });
 
-describe(`${Inline.name} > INI arrays and comments (parity)`, () => {
-    it('reads lists, maps, inline comments and quoted values the same way', () => {
-        const accessor = Inline.fromIni(
-            [
-                'hosts[]=a',
-                'hosts[]=b',
-                'port=5432 ; default',
-                'v="a;b" ; note',
-                'b="true"',
-                'z=',
-                '[db]',
-                'replicas[]=r1',
-                'replicas[]=r2',
-                'opt[host]=localhost',
-                'opt[port]=5432',
-            ].join('\n'),
-        );
-        expect(accessor.all()).toEqual({
-            hosts: ['a', 'b'],
-            port: 5432,
-            v: 'a;b',
-            b: 'true',
-            z: '',
-            db: { replicas: ['r1', 'r2'], opt: { host: 'localhost', port: 5432 } },
-        });
+describe(`${Inline.name} > writes on lists (parity)`, () => {
+    const json = (accessor: { all(): unknown }): string => JSON.stringify(accessor.all());
+
+    it('replaces an existing index and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').set('l.1', 9))).toBe('{"l":[1,9,3]}');
     });
 
-    it('turns lists into keyed maps the same way', () => {
-        const accessor = Inline.fromIni(
-            ['a=null', 'a[]=1', 'm[k]=v', 'm[10]=a', 'm[]=b', 'l[]=a', 'l[5]=b', 'l[]=c'].join(
-                '\n',
-            ),
+    it('appends at the next index and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.2', 3))).toBe('{"l":[1,2,3]}');
+    });
+
+    it('turns the list into keyed data when the index leaves a gap', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.5', 3))).toBe(
+            '{"l":{"0":1,"1":2,"5":3}}',
         );
-        expect(accessor.all()).toEqual({
-            a: [1],
-            m: { k: 'v', '10': 'a', '11': 'b' },
-            l: { '0': 'a', '5': 'b', '6': 'c' },
-        });
+    });
+
+    it('turns the list into keyed data when a named key is set', () => {
+        expect(json(Inline.fromJson('{"l":[1,2]}').set('l.x', 3))).toBe(
+            '{"l":{"0":1,"1":2,"x":3}}',
+        );
+    });
+
+    it('sets a field inside a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1},{"a":2}]}').set('l.0.a', 9))).toBe(
+            '{"l":[{"a":9},{"a":2}]}',
+        );
+    });
+
+    it('keeps the list when the last index is removed', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').remove('l.2'))).toBe('{"l":[1,2]}');
+    });
+
+    it('turns the list into keyed data when an inner index is removed', () => {
+        expect(json(Inline.fromJson('{"l":[1,2,3]}').remove('l.0'))).toBe('{"l":{"1":2,"2":3}}');
+    });
+
+    it('removes a field inside a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1,"b":2}]}').remove('l.0.a'))).toBe(
+            '{"l":[{"b":2}]}',
+        );
+    });
+
+    it('merges into a list item and keeps the list', () => {
+        expect(json(Inline.fromJson('{"l":[{"a":1},{"a":2}]}').merge('l.0', { b: 2 }))).toBe(
+            '{"l":[{"a":1,"b":2},{"a":2}]}',
+        );
+    });
+
+    it('does not expose list properties as keys', () => {
+        const accessor = Inline.fromJson('{"l":[1,2]}');
+        expect(accessor.get('l.length')).toBeNull();
+        expect(accessor.has('l.length')).toBe(false);
     });
 });
