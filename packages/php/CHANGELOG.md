@@ -2,6 +2,26 @@
 
 All notable changes to the `safeaccess/inline` PHP package are documented in this file.
 
+## [0.3.0](https://github.com/felipesauer/safeaccess-inline/compare/v0.2.2...v0.3.0) (2026-12-16)
+
+
+### ⚠ BREAKING CHANGES
+
+* **js:** decode XML entities and CDATA and keep attributes like PHP ([#164](https://github.com/felipesauer/safeaccess-inline/issues/164))
+
+### Features
+
+* add toJson() to serialize any accessor as JSON ([#165](https://github.com/felipesauer/safeaccess-inline/issues/165)) ([737b3f0](https://github.com/felipesauer/safeaccess-inline/commit/737b3f084e9d786430ee9e89c98efac5ba67b85e))
+
+
+### Bug Fixes
+
+* honour && precedence, parentheses and ! in filter expressions ([#161](https://github.com/felipesauer/safeaccess-inline/issues/161)) ([c9b1aa7](https://github.com/felipesauer/safeaccess-inline/commit/c9b1aa79dbcf34570e8675adaa16a9be031e539f))
+* **js:** build lists and maps from INI key[] lines and drop ; comments ([#163](https://github.com/felipesauer/safeaccess-inline/issues/163)) ([2e69668](https://github.com/felipesauer/safeaccess-inline/commit/2e69668d46c94ed3a54e55df2f1a38724c81538c))
+* **js:** decode XML entities and CDATA and keep attributes like PHP ([#164](https://github.com/felipesauer/safeaccess-inline/issues/164)) ([3292ca2](https://github.com/felipesauer/safeaccess-inline/commit/3292ca214808b2481e061a0f0c354ff09d9e8777))
+* **js:** keep lists as lists when setting, removing or merging by index ([#160](https://github.com/felipesauer/safeaccess-inline/issues/160)) ([8f9208e](https://github.com/felipesauer/safeaccess-inline/commit/8f9208ea4ceff1ab2c0b0f3cf7e86fdf30ae5c73))
+* read export lines and inline comments in dotenv input ([#162](https://github.com/felipesauer/safeaccess-inline/issues/162)) ([a6c56c7](https://github.com/felipesauer/safeaccess-inline/commit/a6c56c7a3e693177a498b8b3210ecce86b9446a7))
+
 ## [0.2.2](https://github.com/felipesauer/safeaccess-inline/compare/php-v0.2.1...php-v0.2.2) (2026-08-27)
 
 
