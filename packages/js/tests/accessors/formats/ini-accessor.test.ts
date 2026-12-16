@@ -61,10 +61,10 @@ describe(IniAccessor.name, () => {
         expect(a.get('d')).toBe(false);
     });
 
-    it('casts null and empty string to null', () => {
+    it('casts null to null and keeps an empty value as an empty string (PHP parity)', () => {
         const a = new IniAccessor(makeParser()).from('a=null\nb=');
         expect(a.get('a')).toBeNull();
-        expect(a.get('b')).toBeNull();
+        expect(a.get('b')).toBe('');
     });
 
     it('strips surrounding double quotes', () => {

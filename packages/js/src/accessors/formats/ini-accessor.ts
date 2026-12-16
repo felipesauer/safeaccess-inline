@@ -85,21 +85,83 @@ export class IniAccessor extends AbstractAccessor {
             }
 
             const key = line.slice(0, eqPos).trim();
-            const rawValue = line.slice(eqPos + 1).trim();
-            const value = this.castIniValue(rawValue);
+            const value = this.parseIniValue(line.slice(eqPos + 1).trim());
+            const target =
+                currentSection !== null
+                    ? (result[currentSection] as Record<string, unknown>)
+                    : result;
 
-            if (currentSection !== null) {
-                (result[currentSection] as Record<string, unknown>)[key] = value;
-            } else {
-                result[key] = value;
-            }
+            this.assignIniKey(target, key, value);
         }
 
         return result;
     }
 
     /**
-     * Cast an INI string value to its native type.
+     * Store one value, building a list for `key[]` and a map for `key[name]`.
+     *
+     * Matches PHP's `parse_ini_string`: `key[]` appends at the next integer
+     * index, and a named or out-of-order index turns a list into a keyed map.
+     *
+     * @param target - Section or root record that receives the value.
+     * @param key - Key as written, with an optional `[index]` suffix.
+     * @param value - Parsed value.
+     */
+    private assignIniKey(target: Record<string, unknown>, key: string, value: unknown): void {
+        const match = /^([^[\]]+)\[([^[\]]*)\]$/.exec(key);
+        if (match === null) {
+            target[key] = value;
+            return;
+        }
+
+        const base = (match[1] as string).trim();
+        const index = match[2] as string;
+        const existing = target[base];
+        const container: unknown[] | Record<string, unknown> =
+            typeof existing === 'object' && existing !== null
+                ? (existing as unknown[] | Record<string, unknown>)
+                : [];
+
+        if (Array.isArray(container)) {
+            if (index === '' || index === String(container.length)) {
+                container.push(value);
+                target[base] = container;
+                return;
+            }
+
+            const keyed: Record<string, unknown> = { ...container };
+            keyed[index] = value;
+            target[base] = keyed;
+            return;
+        }
+
+        keyed(container, index, value);
+        target[base] = container;
+    }
+
+    /**
+     * Read one value: a quoted value ends at its closing quote and stays a
+     * string; an unquoted value ends at `;` and is cast to its native type.
+     *
+     * @param raw - Trimmed text after the first `=`.
+     * @returns Parsed value.
+     */
+    private parseIniValue(raw: string): unknown {
+        const quote = raw[0];
+        if (quote === '"' || quote === "'") {
+            const end = raw.indexOf(quote, 1);
+            if (end !== -1) {
+                return raw.slice(1, end);
+            }
+        }
+
+        const semicolon = raw.indexOf(';');
+
+        return this.castIniValue(semicolon === -1 ? raw : raw.slice(0, semicolon).trim());
+    }
+
+    /**
+     * Cast an unquoted INI value to its native type.
      *
      * @param value - Raw string value from the INI file.
      * @returns Typed value (boolean, null, number, or string).
@@ -108,19 +170,30 @@ export class IniAccessor extends AbstractAccessor {
         if (value === 'true' || value === 'yes' || value === 'on') return true;
         if (value === 'false' || value === 'no' || value === 'off' || value === 'none')
             return false;
-        if (value === 'null' || value === '') return null;
-
-        // Strip surrounding quotes
-        if (
-            (value.startsWith('"') && value.endsWith('"')) ||
-            (value.startsWith("'") && value.endsWith("'"))
-        ) {
-            return value.slice(1, -1);
-        }
+        if (value === 'null') return null;
 
         if (/^-?\d+$/.test(value)) return parseInt(value, 10);
         if (/^-?\d+\.\d+$/.test(value)) return parseFloat(value);
 
         return value;
     }
+}
+
+/**
+ * Set `index` on a keyed map, appending at the next integer key when empty.
+ *
+ * @param map - Map to change in place.
+ * @param index - Index as written between the brackets.
+ * @param value - Value to store.
+ */
+function keyed(map: Record<string, unknown>, index: string, value: unknown): void {
+    if (index !== '') {
+        map[index] = value;
+        return;
+    }
+
+    const used = Object.keys(map)
+        .filter((k) => /^(0|[1-9][0-9]*)$/.test(k))
+        .map(Number);
+    map[String(used.length === 0 ? 0 : Math.max(...used) + 1)] = value;
 }

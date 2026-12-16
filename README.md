@@ -426,6 +426,8 @@ const accessor = Inline.fromIni('[database]\nhost=localhost\nport=5432');
 accessor.get('database.host'); // 'localhost'
 ```
 
+Repeated `key[]` lines build a list and `key[name]` lines build a map, so `hosts[]=a` and `hosts[]=b` give `hosts` as `['a', 'b']`. An unquoted value ends at `;`, so `port=5432 ; default` gives `5432`. A quoted value stays a string and keeps its `;`, and an empty value is an empty string.
+
 </details>
 
 <details>

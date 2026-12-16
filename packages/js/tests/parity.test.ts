@@ -232,6 +232,47 @@ describe(`${Inline.name} > withStrictMode + make (parity)`, () => {
     });
 });
 
+describe(`${Inline.name} > INI arrays and comments (parity)`, () => {
+    it('reads lists, maps, inline comments and quoted values the same way', () => {
+        const accessor = Inline.fromIni(
+            [
+                'hosts[]=a',
+                'hosts[]=b',
+                'port=5432 ; default',
+                'v="a;b" ; note',
+                'b="true"',
+                'z=',
+                '[db]',
+                'replicas[]=r1',
+                'replicas[]=r2',
+                'opt[host]=localhost',
+                'opt[port]=5432',
+            ].join('\n'),
+        );
+        expect(accessor.all()).toEqual({
+            hosts: ['a', 'b'],
+            port: 5432,
+            v: 'a;b',
+            b: 'true',
+            z: '',
+            db: { replicas: ['r1', 'r2'], opt: { host: 'localhost', port: 5432 } },
+        });
+    });
+
+    it('turns lists into keyed maps the same way', () => {
+        const accessor = Inline.fromIni(
+            ['a=null', 'a[]=1', 'm[k]=v', 'm[10]=a', 'm[]=b', 'l[]=a', 'l[5]=b', 'l[]=c'].join(
+                '\n',
+            ),
+        );
+        expect(accessor.all()).toEqual({
+            a: [1],
+            m: { k: 'v', '10': 'a', '11': 'b' },
+            l: { '0': 'a', '5': 'b', '6': 'c' },
+        });
+    });
+});
+
 describe(`${Inline.name} > keys (parity)`, () => {
     it('returns string keys for object-keyed data (JS and PHP both return string[])', () => {
         const accessor = Inline.fromJson('{"name":"Alice","age":30}');
