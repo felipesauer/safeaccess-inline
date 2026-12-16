@@ -57,6 +57,7 @@
 /release-please-config.json export-ignore
 /.release-please-manifest.json export-ignore
 /.mnema/ export-ignore
+/.cursor/ export-ignore
 /.prettierignore export-ignore
 /.prettierrc.json export-ignore
 /AGENTS.md export-ignore
